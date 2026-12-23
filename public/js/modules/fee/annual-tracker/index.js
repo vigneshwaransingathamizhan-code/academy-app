@@ -85,6 +85,8 @@ function load(ctx) {
     ctx.state.payments,
     year
   );
+  const activeStudents = ctx.state.students.filter(s => s.batch !== "Discontinued");
+annualData = computeAnnualTracker(activeStudents, ctx.state.payments, year);
 
   const paidStudents = annualData.rows.filter(
     r => r.paidCount > 0
