@@ -13,6 +13,7 @@ import * as AttendanceLoad from "./modules/attendance/load/index.js";
 import * as AttendanceMark from "./modules/attendance/mark/index.js";
 import * as AttendanceHistory from "./modules/attendance/history/index.js";
 import * as AttendanceReports from "./modules/attendance/reports/index.js";
+import * as FeePlans from "./modules/fee/plans/index.js";
 /* ---------- MODULE REGISTRY ---------- */
 // To add a new module:
 //   1. Create public/js/modules/<name>/index.js exporting init(ctx)
@@ -20,21 +21,22 @@ import * as AttendanceReports from "./modules/attendance/reports/index.js";
 //   3. Add an entry here
 //   4. Add <section id="page-<id>" class="page hidden"></section> in index.html
 export const MODULES = [
-  { id: "dashboard",       label: "Dashboard",          icon: "▦", page: Dashboard },
-  { id: "students",        label: "Students",           icon: "♙", page: Students },
-  { id: "fee",             label: "Fee",                icon: "₹", children: [
-      { id: "collect-fee",     label: "Collect Fee",         icon: "＋", page: CollectFee },
-      { id: "payment-history", label: "Payment History",     icon: "▤", page: PaymentHistory },
-      { id: "annual-tracker",  label: "Annual Fee Tracker",  icon: "▦", page: AnnualTracker },
-  ]},
-  { id: "staff",           label: "Staff Accounts",     icon: "♧", adminOnly: true, page: Staff },
-  { id: "password",        label: "Change Password",    icon: "⚿", page: Password },
+  { id: "dashboard", label: "Dashboard", icon: "▦", page: Dashboard },
+  { id: "students",  label: "Students",  icon: "♙", page: Students },
   { id: "attendance", label: "Attendance", icon: "✓", children: [
-  { id: "attendance-load",    label: "Load Attendance",      icon: "＋", page: AttendanceLoad },
-  { id: "attendance-mark",    label: "Mark Attendance",      icon: "✓", page: AttendanceMark },
-  { id: "attendance-history", label: "Attendance History",   icon: "▤", page: AttendanceHistory },
-  { id: "attendance-reports", label: "Attendance Reports",   icon: "▦", page: AttendanceReports }
-]},
+      { id: "attendance-load",    label: "Load Attendance",    icon: "＋", page: AttendanceLoad },
+      { id: "attendance-mark",    label: "Mark Attendance",    icon: "✓", page: AttendanceMark },
+      { id: "attendance-history", label: "Attendance History", icon: "▤", page: AttendanceHistory },
+      { id: "attendance-reports", label: "Attendance Reports", icon: "▦", page: AttendanceReports }
+  ]},
+  { id: "fee", label: "Fee", icon: "₹", children: [
+      { id: "collect-fee",     label: "Collect Fee",        icon: "＋", page: CollectFee },
+      { id: "fee-plans",       label: "Fee Plans",          icon: "⚙", page: FeePlans },
+      { id: "payment-history", label: "Payment History",    icon: "▤", page: PaymentHistory },
+      { id: "annual-tracker",  label: "Annual Fee Tracker", icon: "▦", page: AnnualTracker },
+  ]},
+  { id: "staff",    label: "Staff Accounts",  icon: "♧", adminOnly: true, page: Staff },
+  { id: "password", label: "Change Password", icon: "⚿", page: Password }
 ];
 
 /* ---------- SHARED STATE ---------- */
