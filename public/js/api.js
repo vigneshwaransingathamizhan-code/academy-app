@@ -462,3 +462,11 @@ export async function regNoExists(regNo) {
   const snap = await get(ref(db, `students/${regNo}`));
   return snap.exists();
 }
+
+/* ---------- STAFF EDIT / DELETE ---------- */
+export async function updateStaff(uid, values) {
+  await update(ref(db, `staff/${uid}`), values);
+}
+export async function deleteStaff(uid) {
+  await remove(ref(db, `staff/${uid}`));
+}
