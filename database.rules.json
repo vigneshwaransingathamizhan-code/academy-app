@@ -1,0 +1,37 @@
+{
+  "rules": {
+    "staff": {
+      ".read": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'",
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('staff').child(auth.uid).child('role').val() === 'Admin')"
+      }
+    },
+    "students": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'",
+      "$regNo": {
+        ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || root.child('staff').child(auth.uid).child('canRegister').val() === true)"
+      }
+    },
+    "payments": {
+      ".read": "auth != null",
+      ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || root.child('staff').child(auth.uid).child('canPay').val() === true)",
+      "$txnId": {
+        ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || !data.exists())"
+      }
+    },
+    "payment_audit": {
+      ".read": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'",
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'"
+    },
+    "plans": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'"
+    },
+    "settings": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'"
+    }
+  }
+}
