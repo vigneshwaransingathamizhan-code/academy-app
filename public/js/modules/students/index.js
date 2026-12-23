@@ -1,34 +1,60 @@
-import { addStudent, updateStudent } from "../../api.js";
-import { table, row, esc, fmtDate } from "../../components/table.js";
+import { db } from "../../firebase-config.js";
+import { ref, get, update, remove } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
+import { addStudent, bulkAddStudents, sortStudentsByRegNo } from "../../api.js";
+import { table, row, esc, fmtDate, BATCHES, ACTIVE_BATCHES } from "../../components/table.js";
+
+let activeBatchFilter = "All Active";
+let activeSearch = "";
 
 export function init(ctx) {
   const el = document.getElementById("page-students");
   el.innerHTML = `
     <div class="pagehead">
-      <div><h1>Students</h1><p class="sub">Search and register academy students</p></div>
-      <button class="primary" id="showStudentForm">＋ Add student</button>
+      <div><h1>Students</h1><p class="sub">Search, register, bulk upload, and manage students</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="secondary" id="downloadTemplateBtn">Download Sample Excel</button>
+        <button class="secondary" id="uploadExcelBtn">Bulk Upload</button>
+        <input type="file" id="excelInput" accept=".xlsx,.xls,.csv" class="hidden">
+        <button class="primary" id="showStudentForm">＋ Add student</button>
+      </div>
     </div>
+
     <div id="studentFormCard" class="card hidden" style="margin-bottom:18px">
       <h3 class="sectiontitle">Register new student</h3>
       <form id="studentForm" class="formgrid">
-        <div class="field"><label>REGISTRATION NUMBER *</label><input name="regNo" required placeholder="e.g. SSA001"></div>
+        <div class="field"><label>REGISTRATION NUMBER *</label><input name="regNo" required></div>
         <div class="field"><label>STUDENT NAME *</label><input name="name" required></div>
-        <div class="field"><label>SERIAL NUMBER</label><input name="serialNumber"></div>
         <div class="field"><label>CATEGORY *</label><select name="category" required><option value="">Select</option><option>Children</option><option>Adult</option></select></div>
-        <div class="field"><label>BATCH</label><input name="batch" placeholder="A / B / C / D"></div>
-        <div class="field"><label>MOBILE NUMBER *</label><input name="mobile" required inputmode="tel"></div>
-        <div class="field"><label>WHATSAPP NUMBER</label><input name="whatsapp" inputmode="tel"></div>
-        <div class="field"><label>ADDITIONAL PHONE NUMBERS</label><textarea name="additionalPhones" rows="2"></textarea></div>
+        <div class="field"><label>BATCH</label>
+          <select name="batch">
+            <option value="">Select batch</option>
+            ${BATCHES.map(b => `<option>${b}</option>`).join("")}
+          </select>
+        </div>
+        <div class="field"><label>MOBILE NUMBER *</label><input name="mobile" required></div>
+        <div class="field"><label>WHATSAPP NUMBER</label><input name="whatsapp"></div>
         <div class="field"><label>DATE OF BIRTH</label><input name="dob" type="date"></div>
         <div class="field"><label>GENDER</label><select name="gender"><option value="">Select</option><option>MALE</option><option>FEMALE</option><option>OTHER</option></select></div>
-        <div class="field full"><label>REMARKS</label><textarea name="remarks" rows="2"></textarea></div>
         <div class="field"><label>JOINING DATE</label><input name="joiningDate" type="date"></div>
+        <div class="field full"><label>REMARKS</label><textarea name="remarks" rows="2"></textarea></div>
         <div class="field full actions"><button class="primary" type="submit">Save student</button><button class="secondary" type="button" id="cancelStudent">Cancel</button></div>
       </form>
       <div id="studentMsg"></div>
     </div>
-    <div class="toolbar"><input id="studentSearch" placeholder="Search name, Reg No or phone"><span class="muted" id="studentCount"></span></div>
+
+    <div class="toolbar" style="margin-bottom:8px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap" id="batchPills">
+        <span class="pill active" data-batch="All Active">All Active</span>
+        <span class="pill" data-batch="Discontinued">Discontinued</span>
+        ${BATCHES.filter(b => b !== "Discontinued").map(b => `<span class="pill" data-batch="${b}">${b}</span>`).join("")}
+      </div>
+    </div>
+    <div class="toolbar">
+      <input id="studentSearch" placeholder="Search name, registration no. or phone">
+      <span class="muted" id="studentCount"></span>
+    </div>
     <div class="card" id="studentsTable"></div>
+    <div id="bulkMsg"></div>
   `;
 
   document.getElementById("showStudentForm").onclick = () =>
@@ -49,7 +75,26 @@ export function init(ctx) {
       document.getElementById("studentMsg").innerHTML = '<div class="error">' + esc(err.message) + '</div>';
     }
   });
-  document.getElementById("studentSearch").addEventListener("input", () => render(ctx));
+
+  document.getElementById("studentSearch").addEventListener("input", e => {
+    activeSearch = e.target.value.toLowerCase();
+    render(ctx);
+  });
+
+  document.getElementById("batchPills").addEventListener("click", e => {
+    const pill = e.target.closest(".pill");
+    if (!pill) return;
+    activeBatchFilter = pill.dataset.batch;
+    document.querySelectorAll("#batchPills .pill").forEach(p => p.classList.remove("active"));
+    pill.classList.add("active");
+    render(ctx);
+  });
+
+  // Bulk upload
+  document.getElementById("uploadExcelBtn").onclick = () => document.getElementById("excelInput").click();
+  document.getElementById("excelInput").addEventListener("change", e => handleExcelUpload(ctx, e));
+  document.getElementById("downloadTemplateBtn").onclick = downloadSampleExcel;
+
   document.addEventListener("students:updated", () => render(ctx));
   render(ctx);
 }
@@ -57,32 +102,80 @@ export function init(ctx) {
 function render(ctx) {
   const el = document.getElementById("studentsTable");
   if (!el) return;
-  const q = (document.getElementById("studentSearch")?.value || "").toLowerCase();
-  const list = ctx.state.students.filter(s =>
-    (s.regNo + " " + s.name + " " + s.mobile).toLowerCase().includes(q)
-  );
-  document.getElementById("studentCount").textContent = list.length + " shown";
 
-  const headers = ["S. No.","Reg No","Student","Phone","DOB","Joining","Gender","Batch","Remarks","Coverage Until","Status"];
+  let list = sortStudentsByRegNo(ctx.state.students);
+
+  // Filter
+  if (activeBatchFilter === "All Active") {
+    list = list.filter(s => s.batch !== "Discontinued");
+  } else {
+    list = list.filter(s => s.batch === activeBatchFilter);
+  }
+  if (activeSearch) {
+    list = list.filter(s =>
+      (s.regNo + " " + s.name + " " + s.mobile).toLowerCase().includes(activeSearch)
+    );
+  }
+
+  document.getElementById("studentCount").textContent = list.length + " shown";
   const isAdmin = ctx.currentRole() === "Admin";
+
+  const headers = ["S. No.", "Reg No", "Student", "Phone", "DOB", "Joining", "Gender", "Batch", "Remarks", "Coverage Until", "Status"];
   if (isAdmin) headers.push("Action");
 
-  const rows = list.map(s => {
+  const rows = list.map((s, idx) => {
     const cells = [
-      esc(s.serialNumber), esc(s.regNo), esc(s.name), esc(s.mobile),
+      idx + 1, // dynamic S.No, no gaps
+      esc(s.regNo), esc(s.name), esc(s.mobile),
       fmtDate(s.dob), fmtDate(s.joiningDate), esc(s.gender), esc(s.batch), esc(s.remarks),
-      fmtDate(s.currentExpiry), '<span class="tag">' + esc(s.membershipStatus || "Not Started") + '</span>'
+      fmtDate(s.currentExpiry),
+      '<span class="tag">' + esc(s.membershipStatus || "Not Started") + '</span>'
     ];
-    if (isAdmin) cells.push(`<button class="secondary student-edit-btn" data-reg="${esc(s.regNo)}">Edit</button>`);
+    if (isAdmin) {
+      cells.push(
+        `<button class="secondary student-edit-btn" data-reg="${esc(s.regNo)}">Edit</button>
+         <button class="danger student-del-btn" data-reg="${esc(s.regNo)}">Delete</button>`
+      );
+    }
     return row(cells);
   });
 
   el.innerHTML = table(headers, rows);
-  el.querySelectorAll(".student-edit-btn").forEach(b =>
-    b.onclick = () => openEdit(ctx, b.dataset.reg)
-  );
+  el.querySelectorAll(".student-edit-btn").forEach(b => b.onclick = () => openEdit(ctx, b.dataset.reg));
+  el.querySelectorAll(".student-del-btn").forEach(b => b.onclick = () => confirmDelete(ctx, b.dataset.reg));
 }
 
+/* ---------- DELETE ---------- */
+function confirmDelete(ctx, regNo) {
+  const s = ctx.state.students.find(x => x.regNo === regNo);
+  if (!s) return;
+  const modal = document.createElement("div");
+  modal.className = "modalback";
+  modal.innerHTML = `
+    <div class="modal">
+      <div class="modalhead"><div><h2>Delete student</h2></div><button class="modalclose">✕</button></div>
+      <div class="notice" style="background:#fff5f3;border-color:#f5d4ce;color:#963c31">
+        Are you sure you want to permanently delete <b>${esc(s.name)}</b> (${esc(s.regNo)})?
+        If this student left the academy, consider changing their Batch to <b>Discontinued</b> instead to keep history.
+      </div>
+      <div class="modalactions">
+        <button class="secondary" id="cancelDel">Cancel</button>
+        <button class="danger-solid" id="confirmDel">Delete Permanently</button>
+      </div>
+    </div>`;
+  document.getElementById("modalRoot").appendChild(modal);
+  const close = () => modal.remove();
+  modal.querySelector(".modalclose").onclick = close;
+  document.getElementById("cancelDel").onclick = close;
+  document.getElementById("confirmDel").onclick = async () => {
+    try {
+      await remove(ref(db, `students/${regNo}`));
+      close();
+    } catch (err) { alert(err.message); }
+  };
+}
+
+/* ---------- EDIT (unchanged logic but batch dropdown standardized) ---------- */
 function openEdit(ctx, regNo) {
   const s = ctx.state.students.find(x => x.regNo === regNo);
   if (!s) return;
@@ -92,16 +185,20 @@ function openEdit(ctx, regNo) {
     <div class="modal" style="width:min(760px,100%)">
       <div class="modalhead"><div><h2>Edit student</h2></div><button class="modalclose">✕</button></div>
       <form id="studentEditForm" class="formgrid">
-        <div class="field"><label>SERIAL NUMBER</label><input name="serialNumber" value="${esc(s.serialNumber||"")}"></div>
         <div class="field"><label>REGISTRATION NUMBER *</label><input name="regNo" required value="${esc(s.regNo)}"></div>
         <div class="field"><label>STUDENT NAME *</label><input name="name" required value="${esc(s.name)}"></div>
         <div class="field"><label>CATEGORY *</label><select name="category" required>
           <option ${s.category==="Children"?"selected":""}>Children</option>
           <option ${s.category==="Adult"?"selected":""}>Adult</option>
         </select></div>
+        <div class="field"><label>BATCH</label>
+          <select name="batch">
+            <option value="">Select batch</option>
+            ${BATCHES.map(b => `<option ${s.batch===b?"selected":""}>${b}</option>`).join("")}
+          </select>
+        </div>
         <div class="field"><label>MOBILE *</label><input name="mobile" required value="${esc(s.mobile)}"></div>
         <div class="field"><label>WHATSAPP</label><input name="whatsapp" value="${esc(s.whatsapp||"")}"></div>
-        <div class="field full"><label>ADDITIONAL PHONES</label><textarea name="additionalPhones" rows="2">${esc(s.additionalPhones||"")}</textarea></div>
         <div class="field"><label>DOB</label><input name="dob" type="date" value="${esc(s.dob||"")}"></div>
         <div class="field"><label>JOINING DATE</label><input name="joiningDate" type="date" value="${esc(s.joiningDate||"")}"></div>
         <div class="field"><label>GENDER</label><select name="gender">
@@ -110,7 +207,6 @@ function openEdit(ctx, regNo) {
           <option ${s.gender==="FEMALE"?"selected":""}>FEMALE</option>
           <option ${s.gender==="OTHER"?"selected":""}>OTHER</option>
         </select></div>
-        <div class="field"><label>BATCH</label><input name="batch" value="${esc(s.batch||"")}"></div>
         <div class="field full"><label>REMARKS</label><textarea name="remarks" rows="2">${esc(s.remarks||"")}</textarea></div>
         <div class="field full"><div id="studentEditMsg"></div>
           <div class="modalactions">
@@ -124,16 +220,65 @@ function openEdit(ctx, regNo) {
   const close = () => modal.remove();
   modal.querySelector(".modalclose").onclick = close;
   document.getElementById("studentEditCancel").onclick = close;
-  modal.addEventListener("click", e => { if (e.target === modal) close(); });
-
   document.getElementById("studentEditForm").addEventListener("submit", async e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.target).entries());
     try {
+      const { updateStudent } = await import("../../api.js");
       await updateStudent(regNo, data.regNo.trim(), data);
       close();
     } catch (err) {
       document.getElementById("studentEditMsg").innerHTML = '<div class="error">' + esc(err.message) + '</div>';
     }
   });
+}
+
+/* ---------- EXCEL UPLOAD (SheetJS) ---------- */
+function downloadSampleExcel() {
+  if (!window.XLSX) { alert("SheetJS library not loaded"); return; }
+  const ws = XLSX.utils.aoa_to_sheet([[
+    "Registration Number","Student Name","Phone Number","Date of Birth","Date of Joining","Gender","Batch","Remarks"
+  ],["SSA001","Sample Student","9876543210","2012-05-14","2024-01-10","MALE","Batch A",""]]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Students");
+  XLSX.writeFile(wb, "Student_Upload_Template.xlsx");
+}
+
+async function handleExcelUpload(ctx, e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const msg = document.getElementById("bulkMsg");
+  msg.innerHTML = '<div class="notice">Reading file…</div>';
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: "array" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const json = XLSX.utils.sheet_to_json(ws, { defval: "" });
+
+    const rows = [];
+    for (const r of json) {
+      const regNo = String(r["Registration Number"] || "").trim();
+      const name = String(r["Student Name"] || "").trim();
+      const mobile = String(r["Phone Number"] || "").trim();
+      const batch = String(r["Batch"] || "").trim();
+      if (!regNo || !name) continue; // skip empty/invalid rows
+      rows.push({
+        regNo,
+        name,
+        mobile,
+        dob: String(r["Date of Birth"] || ""),
+        joiningDate: String(r["Date of Joining"] || ""),
+        gender: String(r["Gender"] || ""),
+        batch: BATCHES.includes(batch) ? batch : "",
+        remarks: String(r["Remarks"] || "")
+      });
+    }
+    if (!rows.length) throw new Error("No valid rows found. Check headers.");
+    const count = await bulkAddStudents(rows);
+    msg.innerHTML = `<div class="success">Uploaded ${count} students successfully.</div>`;
+  } catch (err) {
+    msg.innerHTML = `<div class="error">${esc(err.message)}</div>`;
+  } finally {
+    e.target.value = ""; // reset file input
+  }
 }
