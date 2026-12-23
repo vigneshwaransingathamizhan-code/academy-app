@@ -9,7 +9,6 @@ import * as PaymentHistory from "./modules/fee/payment-history/index.js";
 import * as AnnualTracker from "./modules/fee/annual-tracker/index.js";
 import * as Staff from "./modules/staff/index.js";
 import * as Password from "./modules/password/index.js";
-import * as Settings from "./modules/settings/index.js";
 /* ---------- MODULE REGISTRY ---------- */
 // To add a new module:
 //   1. Create public/js/modules/<name>/index.js exporting init(ctx)
@@ -26,7 +25,6 @@ export const MODULES = [
   ]},
   { id: "staff",           label: "Staff Accounts",     icon: "♧", adminOnly: true, page: Staff },
   { id: "password",        label: "Change Password",    icon: "⚿", page: Password },
-  { id: "settings", label: "Settings", icon: "⚙", adminOnly: true, page: Settings }
 ];
 
 /* ---------- SHARED STATE ---------- */
