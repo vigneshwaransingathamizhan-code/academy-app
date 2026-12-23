@@ -426,11 +426,3 @@ export async function deleteStaff(uid) {
 
 
 
-
-/* ---------- STAFF EDIT / DELETE ---------- */
-export async function updateStaff(uid, values) {
-  await update(ref(db, `staff/${uid}`), values);
-}
-export async function deleteStaff(uid) {
-  await remove(ref(db, `staff/${uid}`));
-}
