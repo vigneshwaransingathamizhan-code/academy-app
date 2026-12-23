@@ -9,6 +9,10 @@ import * as PaymentHistory from "./modules/fee/payment-history/index.js";
 import * as AnnualTracker from "./modules/fee/annual-tracker/index.js";
 import * as Staff from "./modules/staff/index.js";
 import * as Password from "./modules/password/index.js";
+import * as AttendanceLoad from "./modules/attendance/load/index.js";
+import * as AttendanceMark from "./modules/attendance/mark/index.js";
+import * as AttendanceHistory from "./modules/attendance/history/index.js";
+import * as AttendanceReports from "./modules/attendance/reports/index.js";
 /* ---------- MODULE REGISTRY ---------- */
 // To add a new module:
 //   1. Create public/js/modules/<name>/index.js exporting init(ctx)
@@ -25,6 +29,12 @@ export const MODULES = [
   ]},
   { id: "staff",           label: "Staff Accounts",     icon: "♧", adminOnly: true, page: Staff },
   { id: "password",        label: "Change Password",    icon: "⚿", page: Password },
+  { id: "attendance", label: "Attendance", icon: "✓", children: [
+  { id: "attendance-load",    label: "Load Attendance",      icon: "＋", page: AttendanceLoad },
+  { id: "attendance-mark",    label: "Mark Attendance",      icon: "✓", page: AttendanceMark },
+  { id: "attendance-history", label: "Attendance History",   icon: "▤", page: AttendanceHistory },
+  { id: "attendance-reports", label: "Attendance Reports",   icon: "▦", page: AttendanceReports }
+]},
 ];
 
 /* ---------- SHARED STATE ---------- */
