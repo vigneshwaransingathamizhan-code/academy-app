@@ -3,13 +3,14 @@ import { getDatabase } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
 
 const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT.firebaseapp.com",
-  databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
-  projectId: "YOUR_PROJECT",
-  storageBucket: "YOUR_PROJECT.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyAqOoNZyBpyLP9IMuCXLEWuEHqCLwieclc",
+  authDomain: "singathamizhansilambamacademy1.firebaseapp.com",
+  databaseURL: "https://singathamizhansilambamacademy1-default-rtdb.firebaseio.com",
+  projectId: "singathamizhansilambamacademy1",
+  storageBucket: "singathamizhansilambamacademy1.firebasestorage.app",
+  messagingSenderId: "426933396433",
+  appId: "1:426933396433:web:4e13811088ecfce55ff6f0",
+  measurementId: "G-1DGDEZTHVR"
 };
 
 const app = initializeApp(firebaseConfig);
