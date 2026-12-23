@@ -256,3 +256,104 @@ export function computeAnnualTracker(students, payments, year) {
     ]
   };
 }
+/* ---------- BATCH / STUDENT HELPERS ---------- */
+export function sortStudentsByRegNo(list) {
+  return [...list].sort((a, b) =>
+    String(a.regNo ?? "").localeCompare(String(b.regNo ?? ""), undefined, { numeric: true, sensitivity: "base" })
+  );
+}
+
+export async function deleteStudent(regNo) {
+  await remove(ref(db, `students/${regNo}`));
+}
+
+export async function bulkAddStudents(rows) {
+  const updates = {};
+  rows.forEach(r => {
+    const regNo = String(r.regNo || "").trim();
+    if (!regNo) return;
+    updates[regNo] = {
+      serialNumber: "", // dynamic in UI
+      name: r.name,
+      category: r.category || "Children",
+      batch: r.batch || "",
+      mobile: r.mobile || "",
+      whatsapp: r.whatsapp || r.mobile || "",
+      additionalPhones: r.additionalPhones || "",
+      dob: r.dob || "",
+      gender: r.gender || "",
+      joiningDate: r.joiningDate || "",
+      remarks: r.remarks || "",
+      currentExpiry: "",
+      membershipStatus: "Not Started",
+      createdAt: Date.now()
+    };
+  });
+  if (Object.keys(updates).length) await update(ref(db, "students"), updates);
+  return Object.keys(updates).length;
+}
+
+/* ---------- ATTENDANCE SESSIONS ---------- */
+export function listenAttendanceSessions(cb) {
+  onValue(ref(db, "attendance_sessions"), snap => {
+    const data = snap.val() || {};
+    const list = Object.entries(data)
+      .map(([id, s]) => ({ sessionId: id, ...s }))
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    cb(list);
+  });
+}
+
+export async function createAttendanceSession({ date, time, batch, loadedByName }) {
+  const sessionId = "SES-" + crypto.randomUUID();
+  await set(ref(db, `attendance_sessions/${sessionId}`), {
+    date, time, batch,
+    loadedByName,
+    loadedAt: Date.now(),
+    markedByName: "",
+    markedAt: 0,
+    status: "Pending"
+  });
+  return sessionId;
+}
+
+export async function deleteAttendanceSession(sessionId) {
+  await remove(ref(db, `attendance_sessions/${sessionId}`));
+  // Cascade delete records
+  const snap = await get(ref(db, "attendance_records"));
+  const data = snap.val() || {};
+  const updates = {};
+  Object.entries(data).forEach(([recordId, r]) => {
+    if (r.sessionId === sessionId) updates[recordId] = null;
+  });
+  if (Object.keys(updates).length) await update(ref(db, "attendance_records"), updates);
+}
+
+/* ---------- ATTENDANCE RECORDS ---------- */
+export function listenAttendanceRecords(cb) {
+  onValue(ref(db, "attendance_records"), snap => {
+    const data = snap.val() || {};
+    cb(Object.entries(data).map(([id, r]) => ({ recordId: id, ...r })));
+  });
+}
+
+export async function saveAttendance(session, records, markedByName) {
+  const updates = {};
+  records.forEach(r => {
+    updates[`${r.recordId}`] = {
+      sessionId: session.sessionId,
+      date: session.date,
+      time: session.time,
+      batch: session.batch,
+      regNo: r.regNo,
+      studentName: r.studentName,
+      status: r.status
+    };
+  });
+  await update(ref(db, "attendance_records"), updates);
+  await update(ref(db, `attendance_sessions/${session.sessionId}`), {
+    markedByName,
+    markedAt: Date.now(),
+    status: "Completed"
+  });
+}
