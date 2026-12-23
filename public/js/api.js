@@ -176,29 +176,55 @@ export function computeCoverage(paymentDate, durationMonths, existingPayments, r
 }
 export function computeAnnualTracker(students, payments, year) {
   const paidByReg = {};
+
   Object.values(payments).forEach(p => {
-    if (p.transactionStatus === "VOID" || !p.durationMonths || !p.membershipStart) return;
-    const start = new Date(p.membershipStart + "T12:00:00");
-    const a = monthIndex(start), b = a + p.durationMonths - 1;
-    if (!paidByReg[p.regNo]) paidByReg[p.regNo] = new Set();
+    if (p.transactionStatus === "VOID") return;
+
+    const reg = String(p.regNo || "").trim();
+    const months = Number(p.durationMonths || 0);
+    if (!reg || months <= 0) return;
+
+    // Use membershipStart; if missing, fall back to paymentDate
+    const dateStr = p.membershipStart || p.paymentDate;
+    if (!dateStr) return;
+
+    const start = new Date(dateStr + "T12:00:00");
+    if (isNaN(start)) return;
+
+    const a = monthIndex(start);
+    const b = a + months - 1;
+
+    if (!paidByReg[reg]) paidByReg[reg] = new Set();
+
     for (let m = a; m <= b; m++) {
-      const d = new Date(Math.floor(m/12), ((m%12)+12)%12, 1);
-      if (d.getFullYear() === year) paidByReg[p.regNo].add(d.getMonth());
+      const d = new Date(Math.floor(m / 12), ((m % 12) + 12) % 12, 1);
+      if (d.getFullYear() === year) {
+        paidByReg[reg].add(d.getMonth());
+      }
     }
   });
+
   const monthTotals = Array(12).fill(0);
   Object.values(payments).forEach(p => {
-    if (p.transactionStatus === "VOID" || !p.paymentDate) return;
+    if (p.transactionStatus === "VOID") return;
+    if (!p.paymentDate) return;
     const d = new Date(p.paymentDate + "T12:00:00");
-    if (d.getFullYear() === year) monthTotals[d.getMonth()] += Number(p.amount || 0);
+    if (d.getFullYear() === year) {
+      monthTotals[d.getMonth()] += Number(p.amount || 0);
+    }
   });
+
   const rows = students.map(s => {
-    const set = paidByReg[s.regNo] || new Set();
+    const reg = String(s.regNo || "").trim();
+    const set = paidByReg[reg] || new Set();
     const months = Array.from({ length: 12 }, (_, i) => set.has(i));
     return { ...s, months, paidCount: months.filter(Boolean).length };
   });
+
   return {
-    year, rows, monthTotals,
+    year,
+    rows,
+    monthTotals,
     totalCollection: monthTotals.reduce((a, b) => a + b, 0),
     monthNames: ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
   };
