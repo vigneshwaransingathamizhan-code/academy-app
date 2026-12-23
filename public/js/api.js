@@ -1,1 +1,205 @@
+import { db } from "./firebase-config.js";
+import {
+  ref, get, set, update, push, onValue, remove
+} from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
 
+/* ---------- STAFF ---------- */
+export async function getStaffProfile(uid) {
+  return (await get(ref(db, `staff/${uid}`))).val();
+}
+export async function listStaff() {
+  const data = (await get(ref(db, "staff"))).val() || {};
+  return Object.entries(data).map(([uid, s]) => ({ uid, ...s }));
+}
+
+/* ---------- STUDENTS ---------- */
+export function listenStudents(cb) {
+  onValue(ref(db, "students"), snap => {
+    const data = snap.val() || {};
+    const list = Object.entries(data).map(([regNo, s]) => ({ regNo, ...s }));
+    list.sort((a, b) => String(a.serialNumber || "").localeCompare(String(b.serialNumber || "")));
+    cb(list);
+  });
+}
+export async function getStudentsOnce() {
+  const data = (await get(ref(db, "students"))).val() || {};
+  return Object.entries(data).map(([regNo, s]) => ({ regNo, ...s }));
+}
+export async function addStudent(regNo, data) {
+  await set(ref(db, `students/${regNo}`), {
+    serialNumber: data.serialNumber || "",
+    name: data.name,
+    category: data.category,
+    batch: data.batch || "",
+    mobile: data.mobile,
+    whatsapp: data.whatsapp || data.mobile,
+    additionalPhones: data.additionalPhones || "",
+    dob: data.dob || "",
+    gender: data.gender || "",
+    joiningDate: data.joiningDate || "",
+    remarks: data.remarks || "",
+    currentExpiry: "",
+    membershipStatus: "Not Started",
+    createdAt: Date.now()
+  });
+}
+export async function updateStudent(oldRegNo, newRegNo, data) {
+  if (oldRegNo !== newRegNo) {
+    const existing = (await get(ref(db, `students/${oldRegNo}`))).val();
+    if (!existing) throw new Error("Student not found.");
+    await set(ref(db, `students/${newRegNo}`), { ...existing, ...data, updatedAt: Date.now() });
+    await remove(ref(db, `students/${oldRegNo}`));
+    const payments = (await get(ref(db, "payments"))).val() || {};
+    const updates = {};
+    Object.entries(payments).forEach(([txnId, p]) => {
+      if (p.regNo === oldRegNo) updates[`${txnId}/regNo`] = newRegNo;
+    });
+    if (Object.keys(updates).length) await update(ref(db, "payments"), updates);
+  } else {
+    await update(ref(db, `students/${newRegNo}`), { ...data, updatedAt: Date.now() });
+  }
+}
+
+/* ---------- PAYMENTS ---------- */
+export function listenPayments(cb) {
+  onValue(ref(db, "payments"), snap => {
+    const data = snap.val() || {};
+    const list = Object.entries(data)
+      .map(([txnId, p]) => ({ txnId, ...p }))
+      .sort((a, b) => (b.paymentDate || "").localeCompare(a.paymentDate || ""));
+    cb(list);
+  });
+}
+export async function getPaymentsOnce() {
+  const data = (await get(ref(db, "payments"))).val() || {};
+  return Object.entries(data).map(([txnId, p]) => ({ txnId, ...p }));
+}
+export async function addPayment(data) {
+  const txnId = "TXN-" + crypto.randomUUID();
+  const receiptNo = generateReceiptNo();
+  await set(ref(db, `payments/${txnId}`), {
+    receiptNo,
+    paymentDate: data.paymentDate,
+    regNo: data.regNo,
+    studentName: data.studentName,
+    planId: data.planId,
+    planName: data.planName,
+    durationMonths: data.durationMonths,
+    amount: data.amount,
+    paymentMode: data.paymentMode,
+    receivedBy: data.receivedBy,
+    membershipStart: data.membershipStart || "",
+    membershipEnd: data.membershipEnd || "",
+    notes: data.notes || "",
+    transactionStatus: "ACTIVE",
+    createdAt: Date.now()
+  });
+  return { txnId, receiptNo };
+}
+export async function updatePayment(txnId, changes, reason, byUser) {
+  const before = (await get(ref(db, `payments/${txnId}`))).val();
+  await update(ref(db, `payments/${txnId}`), {
+    paymentDate: changes.paymentDate,
+    amount: changes.amount,
+    paymentMode: changes.paymentMode,
+    notes: changes.notes,
+    lastEditedAt: Date.now(),
+    lastEditedBy: byUser,
+    editReason: reason
+  });
+  await push(ref(db, "payment_audit"), {
+    transactionId: txnId, receiptNo: before.receiptNo,
+    action: "EDIT", changedBy: byUser, changedAt: Date.now(),
+    reason,
+    beforeValues: { paymentDate: before.paymentDate, amount: before.amount, paymentMode: before.paymentMode, notes: before.notes },
+    afterValues: changes
+  });
+}
+export async function voidPayment(txnId, reason, byUser) {
+  const before = (await get(ref(db, `payments/${txnId}`))).val();
+  await update(ref(db, `payments/${txnId}`), {
+    transactionStatus: "VOID",
+    voidAt: Date.now(), voidBy: byUser, voidReason: reason
+  });
+  await push(ref(db, "payment_audit"), {
+    transactionId: txnId, receiptNo: before.receiptNo,
+    action: "VOID", changedBy: byUser, changedAt: Date.now(),
+    reason,
+    beforeValues: { paymentDate: before.paymentDate, amount: before.amount, status: "ACTIVE" },
+    afterValues: { status: "VOID" }
+  });
+}
+function generateReceiptNo() {
+  const n = new Date(), p = x => String(x).padStart(2, "0");
+  const stamp = `${n.getFullYear()}${p(n.getMonth()+1)}${p(n.getDate())}-${p(n.getHours())}${p(n.getMinutes())}${p(n.getSeconds())}`;
+  return `SSA-${stamp}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+}
+
+/* ---------- PLANS ---------- */
+export async function getPlansOnce() {
+  const data = (await get(ref(db, "plans"))).val() || {};
+  return Object.entries(data).map(([planId, p]) => ({ planId, ...p })).filter(p => p.active !== false);
+}
+
+/* ---------- COVERAGE + MONTH HELPERS ---------- */
+export function monthIndex(d) { return d.getFullYear() * 12 + d.getMonth(); }
+export function monthStartFromIndex(n) { return new Date(Math.floor(n/12), ((n%12)+12)%12, 1, 12, 0, 0); }
+export function monthEndFromIndex(n) { return new Date(Math.floor(n/12), ((n%12)+12)%12 + 1, 0, 12, 0, 0); }
+export function isoDate(d) {
+  if (!d) return "";
+  return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+}
+export function computeCoverage(paymentDate, durationMonths, existingPayments, regNo, legacyExpiry) {
+  if (!durationMonths || durationMonths <= 0) return { start: "", end: "" };
+  const payMonth = monthIndex(new Date(paymentDate + "T12:00:00"));
+  let latestCovered = null;
+  existingPayments.forEach(p => {
+    if (p.regNo !== regNo || p.transactionStatus === "VOID") return;
+    const months = Number(p.durationMonths || 0);
+    if (months <= 0) return;
+    const start = p.membershipStart ? new Date(p.membershipStart + "T12:00:00") : null;
+    const end = p.membershipEnd ? new Date(p.membershipEnd + "T12:00:00") : null;
+    let m = null;
+    if (start) m = monthIndex(start) + months - 1;
+    else if (end) m = monthIndex(end);
+    if (m !== null) latestCovered = latestCovered === null ? m : Math.max(latestCovered, m);
+  });
+  if (legacyExpiry) {
+    const d = new Date(legacyExpiry + "T12:00:00");
+    if (!isNaN(d)) latestCovered = latestCovered === null ? monthIndex(d) : Math.max(latestCovered, monthIndex(d));
+  }
+  const startMonth = latestCovered !== null && latestCovered >= payMonth ? latestCovered + 1 : payMonth;
+  return {
+    start: isoDate(monthStartFromIndex(startMonth)),
+    end: isoDate(monthEndFromIndex(startMonth + durationMonths - 1))
+  };
+}
+export function computeAnnualTracker(students, payments, year) {
+  const paidByReg = {};
+  Object.values(payments).forEach(p => {
+    if (p.transactionStatus === "VOID" || !p.durationMonths || !p.membershipStart) return;
+    const start = new Date(p.membershipStart + "T12:00:00");
+    const a = monthIndex(start), b = a + p.durationMonths - 1;
+    if (!paidByReg[p.regNo]) paidByReg[p.regNo] = new Set();
+    for (let m = a; m <= b; m++) {
+      const d = new Date(Math.floor(m/12), ((m%12)+12)%12, 1);
+      if (d.getFullYear() === year) paidByReg[p.regNo].add(d.getMonth());
+    }
+  });
+  const monthTotals = Array(12).fill(0);
+  Object.values(payments).forEach(p => {
+    if (p.transactionStatus === "VOID" || !p.paymentDate) return;
+    const d = new Date(p.paymentDate + "T12:00:00");
+    if (d.getFullYear() === year) monthTotals[d.getMonth()] += Number(p.amount || 0);
+  });
+  const rows = students.map(s => {
+    const set = paidByReg[s.regNo] || new Set();
+    const months = Array.from({ length: 12 }, (_, i) => set.has(i));
+    return { ...s, months, paidCount: months.filter(Boolean).length };
+  });
+  return {
+    year, rows, monthTotals,
+    totalCollection: monthTotals.reduce((a, b) => a + b, 0),
+    monthNames: ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+  };
+}
