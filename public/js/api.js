@@ -174,58 +174,85 @@ export function computeCoverage(paymentDate, durationMonths, existingPayments, r
     end: isoDate(monthEndFromIndex(startMonth + durationMonths - 1))
   };
 }
+
 export function computeAnnualTracker(students, payments, year) {
   const paidByReg = {};
 
-  Object.values(payments).forEach(p => {
-    if (p.transactionStatus === "VOID") return;
+  // 1. Calculate covered months from active payments.
+  Object.values(payments || {}).forEach(p => {
+    if (String(p.transactionStatus || "ACTIVE").toUpperCase() === "VOID") return;
 
     const reg = String(p.regNo || "").trim();
-    const months = Number(p.durationMonths || 0);
-    if (!reg || months <= 0) return;
+    const duration = Number(p.durationMonths || 0);
 
-    // Use membershipStart; if missing, fall back to paymentDate
+    if (!reg || duration <= 0) return;
+
+    // Membership start is preferred.
+    // Payment date is used only when membershipStart is unavailable.
     const dateStr = p.membershipStart || p.paymentDate;
     if (!dateStr) return;
 
     const start = new Date(dateStr + "T12:00:00");
-    if (isNaN(start)) return;
+    if (isNaN(start.getTime())) return;
 
-    const a = monthIndex(start);
-    const b = a + months - 1;
+    const startIndex = monthIndex(start);
 
-    if (!paidByReg[reg]) paidByReg[reg] = new Set();
+    if (!paidByReg[reg]) {
+      paidByReg[reg] = new Set();
+    }
 
-    for (let m = a; m <= b; m++) {
-      const d = new Date(Math.floor(m / 12), ((m % 12) + 12) % 12, 1);
-      if (d.getFullYear() === year) {
-        paidByReg[reg].add(d.getMonth());
+    for (let i = 0; i < duration; i++) {
+      const current = monthStartFromIndex(startIndex + i);
+
+      if (current.getFullYear() === Number(year)) {
+        paidByReg[reg].add(current.getMonth());
       }
     }
   });
 
+  // 2. Calculate collection based on actual payment dates.
   const monthTotals = Array(12).fill(0);
-  Object.values(payments).forEach(p => {
-    if (p.transactionStatus === "VOID") return;
+
+  Object.values(payments || {}).forEach(p => {
+    if (String(p.transactionStatus || "ACTIVE").toUpperCase() === "VOID") return;
     if (!p.paymentDate) return;
-    const d = new Date(p.paymentDate + "T12:00:00");
-    if (d.getFullYear() === year) {
-      monthTotals[d.getMonth()] += Number(p.amount || 0);
+
+    const paymentDate = new Date(p.paymentDate + "T12:00:00");
+
+    if (
+      !isNaN(paymentDate.getTime()) &&
+      paymentDate.getFullYear() === Number(year)
+    ) {
+      monthTotals[paymentDate.getMonth()] += Number(p.amount || 0);
     }
   });
 
-  const rows = students.map(s => {
+  // 3. Build student rows.
+  const rows = (students || []).map(s => {
     const reg = String(s.regNo || "").trim();
-    const set = paidByReg[reg] || new Set();
-    const months = Array.from({ length: 12 }, (_, i) => set.has(i));
-    return { ...s, months, paidCount: months.filter(Boolean).length };
+    const paidSet = paidByReg[reg] || new Set();
+
+    const months = Array.from(
+      { length: 12 },
+      (_, i) => paidSet.has(i)
+    );
+
+    return {
+      ...s,
+      regNo: reg,
+      months,
+      paidCount: months.filter(Boolean).length
+    };
   });
 
   return {
-    year,
+    year: Number(year),
     rows,
     monthTotals,
-    totalCollection: monthTotals.reduce((a, b) => a + b, 0),
-    monthNames: ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+    totalCollection: monthTotals.reduce((total, amount) => total + amount, 0),
+    monthNames: [
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+    ]
   };
 }
