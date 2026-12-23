@@ -4,7 +4,6 @@ import { ref, get, set } from "https://www.gstatic.com/firebasejs/10.7.0/firebas
 import {
   createUserWithEmailAndPassword, signOut, getAuth
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
-import { listStaff } from "../../api.js";
 import { table, row, esc } from "../../components/table.js";
 
 
