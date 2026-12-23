@@ -23,3 +23,29 @@ export const ACTIVE_BATCHES = ["Batch A", "Batch B", "Batch C", "Batch D", "Seni
 export function naturalCompare(a, b) {
   return String(a ?? "").localeCompare(String(b ?? ""), undefined, { numeric: true, sensitivity: "base" });
 }
+export function attachSuggestions(inputEl, getItems, onPick) {
+  let box = inputEl.parentElement.querySelector(".suggestion-box");
+  if (!box) {
+    inputEl.parentElement.classList.add("search-wrap");
+    box = document.createElement("div");
+    box.className = "suggestion-box hidden";
+    inputEl.parentElement.appendChild(box);
+  }
+  inputEl.addEventListener("input", () => {
+    const q = inputEl.value.trim().toLowerCase();
+    if (!q) { box.classList.add("hidden"); return; }
+    const items = getItems().filter(x =>
+      (x.label || "").toLowerCase().includes(q)
+    ).slice(0, 10);
+    if (!items.length) { box.classList.add("hidden"); return; }
+    box.innerHTML = items.map((x, i) =>
+      `<button type="button" data-idx="${i}">${x.label}</button>`).join("");
+    box.classList.remove("hidden");
+    box.querySelectorAll("button").forEach(b => b.onclick = () => {
+      const item = items[Number(b.dataset.idx)];
+      inputEl.value = item.label;
+      box.classList.add("hidden");
+      onPick(item);
+    });
+  });
+}
