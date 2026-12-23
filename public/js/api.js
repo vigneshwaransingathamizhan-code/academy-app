@@ -425,43 +425,7 @@ export async function deleteStaff(uid) {
 }
 
 
-/* ---------- BATCH NORMALIZER ---------- */
-export function normalizeBatch(v) {
-  const s = String(v || "").trim();
-  if (!s) return "";
-  const upper = s.toUpperCase();
-  if (["A","B","C","D"].includes(upper)) return "Batch " + upper;
-  if (upper === "SENIOR") return "Senior";
-  if (upper === "COACH") return "Coach";
-  if (upper === "DISCONTINUED") return "Discontinued";
-  if (["BATCH A","BATCH B","BATCH C","BATCH D"].includes(upper)) return "Batch " + upper.slice(-1);
-  return s;
-}
 
-/* ---------- EXCEL DATE PARSER ---------- */
-export function parseExcelDate(val) {
-  if (val === null || val === undefined || val === "") return "";
-  if (typeof val === "number" || /^\d{5}$/.test(String(val).trim())) {
-    const serial = Number(val);
-    if (serial > 20000 && serial < 60000) {
-      const ms = Math.round((serial - 25569) * 86400 * 1000);
-      const d = new Date(ms);
-      if (!isNaN(d)) return isoDate(d);
-    }
-  }
-  const s = String(val).trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (m) return `${m[3]}-${String(m[2]).padStart(2,"0")}-${String(m[1]).padStart(2,"0")}`;
-  const d = new Date(s);
-  return isNaN(d) ? "" : isoDate(d);
-}
-
-/* ---------- UNIQUE REGISTRATION CHECK ---------- */
-export async function regNoExists(regNo) {
-  const snap = await get(ref(db, `students/${regNo}`));
-  return snap.exists();
-}
 
 /* ---------- STAFF EDIT / DELETE ---------- */
 export async function updateStaff(uid, values) {
