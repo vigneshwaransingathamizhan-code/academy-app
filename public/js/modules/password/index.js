@@ -1,8 +1,8 @@
-import { auth } from "../../firebase-config.js";
+import { auth } from "../../../firebase-config.js";
 import {
   updatePassword, reauthenticateWithCredential, EmailAuthProvider
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
-import { esc } from "../../components/table.js";
+import { esc } from "../../../components/table.js";
 
 export function init(ctx) {
   const el = document.getElementById("page-password");
