@@ -1,0 +1,16 @@
+{
+  "hosting": {
+    "public": "public",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "rewrites": [{ "source": "**", "destination": "/index.html" }]
+  },
+  "database": {
+    "rules": "database.rules.json"
+  },
+  "emulators": {
+    "hosting": { "port": 5000 },
+    "database": { "port": 9000 },
+    "auth": { "port": 9099 },
+    "ui": { "enabled": true, "port": 4000 }
+  }
+}
