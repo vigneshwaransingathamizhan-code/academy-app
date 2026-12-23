@@ -44,4 +44,14 @@ export function renderSidebar(container, MODULES, showPage) {
   container.querySelectorAll("[data-admin-only]").forEach(el => el.classList.add("hidden"));
 }
 
-export
+export function markActive(container, pageId) {
+  container.querySelectorAll(".navbtn[data-page]").forEach(b =>
+    b.classList.toggle("active", b.dataset.page === pageId)
+  );
+  // Auto-open parent group
+  const active = container.querySelector(`.navbtn[data-page="${pageId}"]`);
+  if (active && active.dataset.parent) {
+    const grp = container.querySelector(`.navgroup[data-group="${active.dataset.parent}"]`);
+    if (grp) grp.classList.add("open");
+  }
+}
