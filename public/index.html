@@ -1,1 +1,61 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Academy Fee Management</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
 
+<div id="loginView" class="loginwrap">
+  <div class="loginbox">
+    <div class="loginlogo">SSA</div>
+    <h1>Academy Fee Management</h1>
+    <p class="sub">Singathamizhan Silambam Academy</p>
+    <form id="loginForm">
+      <div class="field"><label>EMAIL</label>
+        <input id="loginEmail" type="email" autocomplete="username" required placeholder="staff@academy.com">
+      </div>
+      <div class="field"><label>PASSWORD</label>
+        <input id="loginPass" type="password" autocomplete="current-password" required placeholder="Enter your password">
+      </div>
+      <button class="primary" style="width:100%;margin-top:20px" type="submit">Sign in</button>
+      <div id="loginError" class="error"></div>
+    </form>
+    <p class="muted" style="font-size:11px;margin-top:18px">Access is restricted to academy staff accounts.</p>
+  </div>
+</div>
+
+<div id="appView" class="shell hidden">
+  <header class="topbar">
+    <div class="brand"><div class="brandmark">SSA</div><span>Singathamizhan Silambam Academy</span></div>
+    <div class="topright">
+      <span id="userLabel" class="userpill"></span>
+      <button class="secondary" id="logoutBtn">Sign out</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- SIDEBAR: auto-rendered by components/sidebar.js from MODULES registry -->
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <!-- PAGES: one <section> per module. Add new modules here too. -->
+    <main>
+      <section id="page-dashboard" class="page"></section>
+      <section id="page-students" class="page hidden"></section>
+      <section id="page-collect-fee" class="page hidden"></section>
+      <section id="page-payment-history" class="page hidden"></section>
+      <section id="page-annual-tracker" class="page hidden"></section>
+      <section id="page-staff" class="page hidden"></section>
+      <section id="page-password" class="page hidden"></section>
+    </main>
+  </div>
+</div>
+
+<div id="modalRoot"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
