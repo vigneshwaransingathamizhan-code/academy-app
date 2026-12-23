@@ -223,6 +223,11 @@ function openEdit(ctx, regNo) {
   document.getElementById("studentEditForm").addEventListener("submit", async e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.target).entries());
+          const regNo = data.regNo.trim();
+      if (await regNoExists(regNo)) {
+        document.getElementById("studentMsg").innerHTML = '<div class="error">Registration number already exists.</div>';
+        return;
+      }
     try {
       const { updateStudent } = await import("../../api.js");
       await updateStudent(regNo, data.regNo.trim(), data);
@@ -255,27 +260,29 @@ async function handleExcelUpload(ctx, e) {
     const ws = wb.Sheets[wb.SheetNames[0]];
     const json = XLSX.utils.sheet_to_json(ws, { defval: "" });
 
-    const rows = [];
+        const rows = [];
+    const skipped = [];
     for (const r of json) {
       const regNo = String(r["Registration Number"] || "").trim();
       const name = String(r["Student Name"] || "").trim();
-      const mobile = String(r["Phone Number"] || "").trim();
-      const batch = String(r["Batch"] || "").trim();
-      if (!regNo || !name) continue; // skip empty/invalid rows
+      if (!regNo || !name) continue;
+
+      if (await regNoExists(regNo)) { skipped.push(regNo); continue; }
+
       rows.push({
         regNo,
         name,
-        mobile,
-        dob: String(r["Date of Birth"] || ""),
-        joiningDate: String(r["Date of Joining"] || ""),
-        gender: String(r["Gender"] || ""),
-        batch: BATCHES.includes(batch) ? batch : "",
-        remarks: String(r["Remarks"] || "")
+        mobile: String(r["Phone Number"] || "").trim(),
+        dob: parseExcelDate(r["Date of Birth"]),
+        joiningDate: parseExcelDate(r["Date of Joining"]),
+        gender: String(r["Gender"] || "").trim().toUpperCase(),
+        batch: normalizeBatch(r["Batch"]),
+        remarks: String(r["Remarks"] || "").trim()
       });
     }
-    if (!rows.length) throw new Error("No valid rows found. Check headers.");
+    if (!rows.length) throw new Error("No new valid rows found (or all duplicates).");
     const count = await bulkAddStudents(rows);
-    msg.innerHTML = `<div class="success">Uploaded ${count} students successfully.</div>`;
+        msg.innerHTML = `<div class="success">Uploaded ${count} students.${skipped.length ? ` Skipped duplicates: ${skipped.length}` : ""}</div>`;
   } catch (err) {
     msg.innerHTML = `<div class="error">${esc(err.message)}</div>`;
   } finally {
