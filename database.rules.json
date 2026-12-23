@@ -32,6 +32,14 @@
     "settings": {
       ".read": "auth != null",
       ".write": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'"
-    }
+    },
+    "attendance_sessions": {
+  ".read": "auth != null",
+  ".write": "auth != null"
+},
+"attendance_records": {
+  ".read": "auth != null",
+  ".write": "auth != null"
+}
   }
 }
