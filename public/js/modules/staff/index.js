@@ -1,10 +1,12 @@
 import { db, auth } from "../../firebase-config.js";
+import { listStaff, updateStaff, deleteStaff } from "../../api.js";
 import { ref, get, set } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
 import {
   createUserWithEmailAndPassword, signOut, getAuth
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
 import { listStaff } from "../../api.js";
 import { table, row, esc } from "../../components/table.js";
+
 
 export function init(ctx) {
   const el = document.getElementById("page-staff");
@@ -51,14 +53,76 @@ export function init(ctx) {
 
   loadStaff();
 }
-
 async function loadStaff() {
   const staff = await listStaff();
   const html = staff.map(s => row([
     esc(s.email || s.username), esc(s.name), esc(s.role),
     s.canRegister ? "Yes" : "No", s.canPay ? "Yes" : "No",
-    s.active ? "Yes" : "No"
+    s.active ? "Yes" : "No",
+    `<button class="secondary staff-edit-btn" data-uid="${esc(s.uid)}">Edit</button>
+     <button class="danger staff-del-btn" data-uid="${esc(s.uid)}">Delete</button>`
   ]));
-  document.getElementById("staffTable").innerHTML =
-    table(["Email","Name","Role","Register","Payments","Active"], html);
+  const el = document.getElementById("staffTable");
+  el.innerHTML = table(["Email","Name","Role","Register","Payments","Active","Action"], html);
+  el.querySelectorAll(".staff-edit-btn").forEach(b => b.onclick = () => openStaffEdit(b.dataset.uid));
+  el.querySelectorAll(".staff-del-btn").forEach(b => b.onclick = async () => {
+    if (!confirm("Delete this staff account?")) return;
+    await deleteStaff(b.dataset.uid);
+    loadStaff();
+  });
 }
+
+async function openStaffEdit(uid) {
+  const staffList = await listStaff();
+  const s = staffList.find(x => x.uid === uid);
+  if (!s) return;
+  const modal = document.createElement("div");
+  modal.className = "modalback";
+  modal.innerHTML = `
+    <div class="modal">
+      <div class="modalhead"><div><h2>Edit staff</h2></div><button class="modalclose">✕</button></div>
+      <form id="staffEditForm" class="formgrid">
+        <div class="field full"><label>DISPLAY NAME *</label><input name="name" required value="${esc(s.name)}"></div>
+        <div class="field"><label>ROLE</label><select name="role">
+          <option ${s.role==="Coach"?"selected":""}>Coach</option>
+          <option ${s.role==="Admin"?"selected":""}>Admin</option>
+        </select></div>
+        <div class="field"><label>ACTIVE</label><select name="active">
+          <option value="true" ${s.active?"selected":""}>Yes</option>
+          <option value="false" ${!s.active?"selected":""}>No</option>
+        </select></div>
+        <div class="field full">
+          <label><input type="checkbox" name="canRegister" ${s.canRegister?"checked":""} style="width:auto"> Can register students</label>
+          <label><input type="checkbox" name="canPay" ${s.canPay?"checked":""} style="width:auto"> Can enter payments</label>
+        </div>
+        <div class="field full"><div id="staffEditMsg"></div>
+          <div class="modalactions">
+            <button type="button" class="secondary" id="staffEditCancel">Cancel</button>
+            <button type="submit" class="primary">Save</button>
+          </div>
+        </div>
+      </form>
+    </div>`;
+  document.getElementById("modalRoot").appendChild(modal);
+  const close = () => modal.remove();
+  modal.querySelector(".modalclose").onclick = close;
+  document.getElementById("staffEditCancel").onclick = close;
+  document.getElementById("staffEditForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target).entries());
+    try {
+      await updateStaff(uid, {
+        name: f.name,
+        role: f.role,
+        active: f.active === "true",
+        canRegister: f.canRegister === "on",
+        canPay: f.canPay === "on"
+      });
+      close();
+      loadStaff();
+    } catch (err) {
+      document.getElementById("staffEditMsg").innerHTML = '<div class="error">' + esc(err.message) + '</div>';
+    }
+  });
+}
+
