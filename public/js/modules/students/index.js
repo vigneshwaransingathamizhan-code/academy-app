@@ -1,8 +1,12 @@
 import { db } from "../../firebase-config.js";
 import { ref, get, update, remove } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
-import { addStudent, bulkAddStudents, sortStudentsByRegNo } from "../../api.js";
-import { table, row, esc, fmtDate, BATCHES, ACTIVE_BATCHES } from "../../components/table.js";
-
+import {
+  addStudent, bulkAddStudents, sortStudentsByRegNo,
+  normalizeBatch, parseExcelDate, regNoExists
+} from "../../api.js";
+import {
+  table, row, esc, fmtDate, BATCHES, ACTIVE_BATCHES
+} from "../../components/table.js";
 let activeBatchFilter = "All Active";
 let activeSearch = "";
 
