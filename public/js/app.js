@@ -25,7 +25,8 @@ export const MODULES = [
       { id: "annual-tracker",  label: "Annual Fee Tracker",  icon: "▦", page: AnnualTracker },
   ]},
   { id: "staff",           label: "Staff Accounts",     icon: "♧", adminOnly: true, page: Staff },
-  { id: "password",        label: "Change Password",    icon: "⚿", page: Password }
+  { id: "password",        label: "Change Password",    icon: "⚿", page: Password },
+  { id: "settings", label: "Settings", icon: "⚙", adminOnly: true, page: Settings }
 ];
 
 /* ---------- SHARED STATE ---------- */
