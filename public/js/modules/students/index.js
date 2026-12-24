@@ -130,7 +130,7 @@ function render(ctx) {
   const rows = list.map((s, idx) => {
     const cells = [
       idx + 1, // dynamic S.No, no gaps
-      esc(s.regNo), esc(s.name), esc(s.mobile),
+      esc(s.regNo), esc(s.name),formatPhones(s.mobile),
       fmtDate(s.dob), fmtDate(s.joiningDate), esc(s.gender), esc(s.batch), esc(s.remarks),
       fmtDate(s.currentExpiry),
       '<span class="tag">' + esc(s.membershipStatus || "Not Started") + '</span>'
