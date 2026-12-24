@@ -1,11 +1,10 @@
 import { db, auth } from "../../firebase-config.js";
-import { listStaff, updateStaff, deleteStaff } from "../../api.js";
 import { ref, get, set } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
 import {
-  createUserWithEmailAndPassword, signOut, getAuth
+  createUserWithEmailAndPassword, signOut
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+import { listStaff, updateStaff, deleteStaff } from "../../api.js";
 import { table, row, esc } from "../../components/table.js";
-
 
 export function init(ctx) {
   const el = document.getElementById("page-staff");
@@ -22,6 +21,9 @@ export function init(ctx) {
           <div class="field full">
             <label><input type="checkbox" name="canRegister" checked style="width:auto"> Can register students</label>
             <label><input type="checkbox" name="canPay" checked style="width:auto"> Can enter payments</label>
+            <label><input type="checkbox" name="canLoadAttendance" checked style="width:auto"> Can load attendance</label>
+            <label><input type="checkbox" name="canMarkAttendance" checked style="width:auto"> Can mark attendance</label>
+            <label><input type="checkbox" name="canManageFees" style="width:auto"> Can manage fee plans</label>
           </div>
           <div class="field full"><button class="primary" type="submit">Create account</button><div id="staffMsg"></div></div>
         </form>
@@ -33,18 +35,28 @@ export function init(ctx) {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target).entries());
     const msg = document.getElementById("staffMsg");
+    msg.innerHTML = "";
     try {
       const cred = await createUserWithEmailAndPassword(auth, f.email.trim(), f.password);
       const newUid = cred.user.uid;
+
       await set(ref(db, `staff/${newUid}`), {
-        username: f.email.trim(), name: f.name, role: f.role,
-        canRegister: f.canRegister === "on", canPay: f.canPay === "on",
-        active: true, email: f.email.trim(), createdAt: Date.now()
+        username: f.email.trim(),
+        name: f.name,
+        role: f.role === "Admin" ? "Coach" : f.role,
+        canRegister: f.canRegister === "on",
+        canPay: f.canPay === "on",
+        canLoadAttendance: f.canLoadAttendance === "on",
+        canMarkAttendance: f.canMarkAttendance === "on",
+        canManageFees: f.canManageFees === "on",
+        active: true,
+        email: f.email.trim(),
+        createdAt: Date.now()
       });
-      // createUserWithEmailAndPassword signs in the new user — sign out so admin can log back in
+
       await signOut(auth);
-      msg.innerHTML = '<div class="success">Account created. Please sign in again as admin.</div>';
-      setTimeout(() => location.reload(), 2000);
+      msg.innerHTML = '<div class="success">Account created as Coach. Sign in again as Admin, then Edit the row to promote to Admin if needed.</div>';
+      setTimeout(() => location.reload(), 2500);
     } catch (err) {
       msg.innerHTML = '<div class="error">' + esc(err.message) + '</div>';
     }
@@ -52,17 +64,21 @@ export function init(ctx) {
 
   loadStaff();
 }
+
 async function loadStaff() {
   const staff = await listStaff();
   const html = staff.map(s => row([
     esc(s.email || s.username), esc(s.name), esc(s.role),
     s.canRegister ? "Yes" : "No", s.canPay ? "Yes" : "No",
+    s.canLoadAttendance ? "Yes" : "No", s.canMarkAttendance ? "Yes" : "No",
     s.active ? "Yes" : "No",
     `<button class="secondary staff-edit-btn" data-uid="${esc(s.uid)}">Edit</button>
      <button class="danger staff-del-btn" data-uid="${esc(s.uid)}">Delete</button>`
   ]));
   const el = document.getElementById("staffTable");
-  el.innerHTML = table(["Email","Name","Role","Register","Payments","Active","Action"], html);
+  el.innerHTML = table(
+    ["Email","Name","Role","Register","Payments","Load Att.","Mark Att.","Active","Action"], html
+  );
   el.querySelectorAll(".staff-edit-btn").forEach(b => b.onclick = () => openStaffEdit(b.dataset.uid));
   el.querySelectorAll(".staff-del-btn").forEach(b => b.onclick = async () => {
     if (!confirm("Delete this staff account?")) return;
@@ -93,6 +109,9 @@ async function openStaffEdit(uid) {
         <div class="field full">
           <label><input type="checkbox" name="canRegister" ${s.canRegister?"checked":""} style="width:auto"> Can register students</label>
           <label><input type="checkbox" name="canPay" ${s.canPay?"checked":""} style="width:auto"> Can enter payments</label>
+          <label><input type="checkbox" name="canLoadAttendance" ${s.canLoadAttendance?"checked":""} style="width:auto"> Can load attendance</label>
+          <label><input type="checkbox" name="canMarkAttendance" ${s.canMarkAttendance?"checked":""} style="width:auto"> Can mark attendance</label>
+          <label><input type="checkbox" name="canManageFees" ${s.canManageFees?"checked":""} style="width:auto"> Can manage fee plans</label>
         </div>
         <div class="field full"><div id="staffEditMsg"></div>
           <div class="modalactions">
@@ -115,7 +134,10 @@ async function openStaffEdit(uid) {
         role: f.role,
         active: f.active === "true",
         canRegister: f.canRegister === "on",
-        canPay: f.canPay === "on"
+        canPay: f.canPay === "on",
+        canLoadAttendance: f.canLoadAttendance === "on",
+        canMarkAttendance: f.canMarkAttendance === "on",
+        canManageFees: f.canManageFees === "on"
       });
       close();
       loadStaff();
@@ -124,4 +146,3 @@ async function openStaffEdit(uid) {
     }
   });
 }
-
