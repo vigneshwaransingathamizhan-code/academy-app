@@ -1,26 +1,20 @@
 {
   "rules": {
     "staff": {
-  ".read": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'",
-  ".write": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'",
-  "$uid": {
-    ".read": "auth != null && (auth.uid === $uid || root.child('staff').child(auth.uid).child('role').val() === 'Admin')",
-    ".write": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'"
-  }
-},
+      ".read": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'",
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('staff').child(auth.uid).child('role').val() === 'Admin')",
+        ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || (auth.uid === $uid && !data.exists() && newData.child('role').val() === 'Coach'))"
+      }
+    },
     "students": {
       ".read": "auth != null",
-      ".write": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'",
-      "$regNo": {
-        ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || root.child('staff').child(auth.uid).child('canRegister').val() === true)"
-      }
+      ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || root.child('staff').child(auth.uid).child('canRegister').val() === true)"
     },
     "payments": {
       ".read": "auth != null",
-      ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || root.child('staff').child(auth.uid).child('canPay').val() === true)",
-      "$txnId": {
-        ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || !data.exists())"
-      }
+      ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || root.child('staff').child(auth.uid).child('canPay').val() === true)"
     },
     "payment_audit": {
       ".read": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'",
@@ -35,12 +29,12 @@
       ".write": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'"
     },
     "attendance_sessions": {
-  ".read": "auth != null",
-  ".write": "auth != null"
-},
-"attendance_records": {
-  ".read": "auth != null",
-  ".write": "auth != null"
-}
+      ".read": "auth != null",
+      ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || root.child('staff').child(auth.uid).child('canLoadAttendance').val() === true)"
+    },
+    "attendance_records": {
+      ".read": "auth != null",
+      ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || root.child('staff').child(auth.uid).child('canMarkAttendance').val() === true)"
+    }
   }
 }
