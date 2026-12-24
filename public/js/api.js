@@ -425,4 +425,8 @@ export async function deleteStaff(uid) {
 }
 
 
-
+export function listenStaffProfile(uid, cb) {
+  onValue(ref(db, `staff/${uid}`), snap => {
+    cb(snap.val());
+  });
+}
