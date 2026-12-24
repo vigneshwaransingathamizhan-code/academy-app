@@ -158,47 +158,4 @@ onUserChange(async user => {
     }
   });
 
-  $("loginView").classList.add("hidden");
-  $("appView").classList.remove("hidden");
-  $("userLabel").textContent = `${staff.name || user.email} · ${staff.role || "Coach"}`;
 
-  // Hide admin-only sidebar entries
-  document.querySelectorAll(".admin-only").forEach(el =>
-    el.classList.toggle("hidden", staff.role !== "Admin")
-  );
-
-  // Render sidebar
-  renderSidebar($("sidebar"), MODULES, showPage);
-  if (staff.role !== "Admin") {
-    $("sidebar").querySelectorAll('[data-page="staff"]').forEach(el => el.classList.add("hidden"));
-  }
-
-   // Wait for first data snapshot before showing dashboard
-  let studentsLoaded = false, paymentsLoaded = false;
-  function maybeShow() {
-    if (studentsLoaded && paymentsLoaded && !state.booted) {
-      state.booted = true;
-      showPage("dashboard");
-    }
-  }
-
-  listenStudents(list => {
-    state.students = list;
-    studentsLoaded = true;
-    document.dispatchEvent(new CustomEvent("students:updated"));
-    maybeShow();
-  });
-
-  listenPayments(list => {
-    state.payments = list;
-    paymentsLoaded = true;
-    document.dispatchEvent(new CustomEvent("payments:updated"));
-    maybeShow();
-  });
-
-  state.plans = await getPlansOnce();
-  document.dispatchEvent(new CustomEvent("app:ready"));
-
-  // Default page
-  showPage("dashboard");
-});
