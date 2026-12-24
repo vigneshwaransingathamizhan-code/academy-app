@@ -33,7 +33,7 @@ export const MODULES = [
       { id: "collect-fee",     label: "Collect Fee",        icon: "＋", page: CollectFee },
       { id: "fee-plans",       label: "Fee Plans",          icon: "⚙", page: FeePlans },
       { id: "payment-history", label: "Payment History",    icon: "▤", page: PaymentHistory },
-      { id: "annual-tracker",  label: "Annual Fee Tracker", icon: "▦", page: AnnualTracker },
+      { id: "annual-tracker",  label: "Annual Fee Tracker", icon: "▦", page: AnnualTracker }
   ]},
   { id: "staff",    label: "Staff Accounts",  icon: "♧", adminOnly: true, page: Staff },
   { id: "password", label: "Change Password", icon: "⚿", page: Password }
