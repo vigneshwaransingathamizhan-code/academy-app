@@ -1,5 +1,5 @@
 import { db, auth } from "../../firebase-config.js";
-import { ref, get, set } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
+import { ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
 import {
   createUserWithEmailAndPassword, signOut
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
@@ -9,27 +9,36 @@ import { table, row, esc } from "../../components/table.js";
 export function init(ctx) {
   const el = document.getElementById("page-staff");
   el.innerHTML = `
-    <div class="pagehead"><div><h1>Staff accounts</h1><p class="sub">Create and manage staff</p></div></div>
-    <div class="grid twocol">
-      <div class="card">
-        <h3 class="sectiontitle">Add staff</h3>
-        <form id="staffForm" class="formgrid">
-          <div class="field"><label>EMAIL *</label><input name="email" type="email" required></div>
-          <div class="field"><label>DISPLAY NAME *</label><input name="name" required></div>
-          <div class="field"><label>ROLE</label><select name="role"><option>Coach</option><option>Admin</option></select></div>
-          <div class="field"><label>PASSWORD * (min 10)</label><input name="password" type="password" minlength="10" required></div>
-          <div class="field full">
-            <label><input type="checkbox" name="canRegister" checked style="width:auto"> Can register students</label>
-            <label><input type="checkbox" name="canPay" checked style="width:auto"> Can enter payments</label>
-            <label><input type="checkbox" name="canLoadAttendance" checked style="width:auto"> Can load attendance</label>
-            <label><input type="checkbox" name="canMarkAttendance" checked style="width:auto"> Can mark attendance</label>
-            <label><input type="checkbox" name="canManageFees" style="width:auto"> Can manage fee plans</label>
-          </div>
-          <div class="field full"><button class="primary" type="submit">Create account</button><div id="staffMsg"></div></div>
-        </form>
-      </div>
-      <div class="card"><h3 class="sectiontitle">Staff</h3><div id="staffTable"></div></div>
-    </div>`;
+    <div class="pagehead">
+      <div><h1>Staff accounts</h1><p class="sub">Create and manage staff</p></div>
+    </div>
+
+    <div class="card" style="margin-bottom:18px">
+      <h3 class="sectiontitle">Add staff</h3>
+      <form id="staffForm" class="formgrid">
+        <div class="field"><label>EMAIL *</label><input name="email" type="email" required></div>
+        <div class="field"><label>DISPLAY NAME *</label><input name="name" required></div>
+        <div class="field"><label>ROLE</label><select name="role"><option>Coach</option><option>Admin</option></select></div>
+        <div class="field"><label>PASSWORD * (min 10)</label><input name="password" type="password" minlength="10" required></div>
+        <div class="field full">
+          <label><input type="checkbox" name="canRegister" checked style="width:auto"> Can register students</label>
+          <label><input type="checkbox" name="canPay" checked style="width:auto"> Can enter payments</label>
+          <label><input type="checkbox" name="canLoadAttendance" checked style="width:auto"> Can load attendance</label>
+          <label><input type="checkbox" name="canMarkAttendance" checked style="width:auto"> Can mark attendance</label>
+          <label><input type="checkbox" name="canManageFees" style="width:auto"> Can manage fee plans</label>
+        </div>
+        <div class="field full">
+          <button class="primary" type="submit">Create account</button>
+          <div id="staffMsg"></div>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h3 class="sectiontitle">Staff</h3>
+      <div id="staffTable"></div>
+    </div>
+  `;
 
   document.getElementById("staffForm").addEventListener("submit", async e => {
     e.preventDefault();
@@ -62,28 +71,30 @@ export function init(ctx) {
     }
   });
 
-  loadStaff();
+  loadStaffRealtime();
 }
 
-async function loadStaff() {
-  const staff = await listStaff();
-  const html = staff.map(s => row([
-    esc(s.email || s.username), esc(s.name), esc(s.role),
-    s.canRegister ? "Yes" : "No", s.canPay ? "Yes" : "No",
-    s.canLoadAttendance ? "Yes" : "No", s.canMarkAttendance ? "Yes" : "No",
-    s.active ? "Yes" : "No",
-    `<button class="secondary staff-edit-btn" data-uid="${esc(s.uid)}">Edit</button>
-     <button class="danger staff-del-btn" data-uid="${esc(s.uid)}">Delete</button>`
-  ]));
-  const el = document.getElementById("staffTable");
-  el.innerHTML = table(
-    ["Email","Name","Role","Register","Payments","Load Att.","Mark Att.","Active","Action"], html
-  );
-  el.querySelectorAll(".staff-edit-btn").forEach(b => b.onclick = () => openStaffEdit(b.dataset.uid));
-  el.querySelectorAll(".staff-del-btn").forEach(b => b.onclick = async () => {
-    if (!confirm("Delete this staff account?")) return;
-    await deleteStaff(b.dataset.uid);
-    loadStaff();
+function loadStaffRealtime() {
+  onValue(ref(db, "staff"), snap => {
+    const data = snap.val() || {};
+    const staff = Object.entries(data).map(([uid, s]) => ({ uid, ...s }));
+    const html = staff.map(s => row([
+      esc(s.email || s.username), esc(s.name), esc(s.role),
+      s.canRegister ? "Yes" : "No", s.canPay ? "Yes" : "No",
+      s.canLoadAttendance ? "Yes" : "No", s.canMarkAttendance ? "Yes" : "No",
+      s.active ? "Yes" : "No",
+      `<button class="secondary staff-edit-btn" data-uid="${esc(s.uid)}">Edit</button>
+       <button class="danger staff-del-btn" data-uid="${esc(s.uid)}">Delete</button>`
+    ]));
+    const el = document.getElementById("staffTable");
+    el.innerHTML = table(
+      ["Email","Name","Role","Register","Payments","Load Att.","Mark Att.","Active","Action"], html
+    );
+    el.querySelectorAll(".staff-edit-btn").forEach(b => b.onclick = () => openStaffEdit(b.dataset.uid));
+    el.querySelectorAll(".staff-del-btn").forEach(b => b.onclick = async () => {
+      if (!confirm("Delete this staff account?")) return;
+      await deleteStaff(b.dataset.uid);
+    });
   });
 }
 
@@ -140,7 +151,6 @@ async function openStaffEdit(uid) {
         canManageFees: f.canManageFees === "on"
       });
       close();
-      loadStaff();
     } catch (err) {
       document.getElementById("staffEditMsg").innerHTML = '<div class="error">' + esc(err.message) + '</div>';
     }
