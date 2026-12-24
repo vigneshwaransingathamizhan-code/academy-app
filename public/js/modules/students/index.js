@@ -5,7 +5,7 @@ import {
   normalizeBatch, parseExcelDate, regNoExists
 } from "../../api.js";
 import {
-  table, row, esc, fmtDate, BATCHES, ACTIVE_BATCHES
+  table, row, esc, fmtDate, BATCHES, ACTIVE_BATCHES, formatPhones
 } from "../../components/table.js";
 let activeBatchFilter = "All Active";
 let activeSearch = "";
