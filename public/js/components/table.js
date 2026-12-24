@@ -3,6 +3,14 @@ export function esc(s) {
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[c]));
 }
+export function formatPhones(v) {
+  return String(v || "")
+    .split(/[,;]+/)
+    .map(x => x.trim())
+    .filter(Boolean)
+    .map(esc)
+    .join("<br>");
+}
 export function money(n) { return "₹" + Number(n || 0).toLocaleString("en-IN"); }
 export function fmtDate(s) { return s || "—"; }
 export function table(headers, rows) {
