@@ -157,5 +157,5 @@ onUserChange(async user => {
       document.dispatchEvent(new CustomEvent("app:ready"));
     }
   });
-
+});
 
