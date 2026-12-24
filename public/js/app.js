@@ -1,5 +1,5 @@
 import { login, logout, onUserChange } from "./auth.js";
-import { getStaffProfile, listenStudents, listenPayments, getPlansOnce } from "./api.js";
+import { listenStaffProfile, listenStudents, listenPayments, getPlansOnce } from "./api.js";
 import { renderSidebar, markActive } from "./components/sidebar.js";
 
 import * as Dashboard from "./modules/dashboard/index.js";
@@ -112,14 +112,51 @@ onUserChange(async user => {
     $("appView").classList.add("hidden");
     return;
   }
-  state.user = user;
-  const staff = await getStaffProfile(user.uid);
-  if (!staff || staff.active === false) {
-    await logout();
-    $("loginError").textContent = "Your account is inactive. Contact the administrator.";
-    return;
-  }
-  state.staff = { uid: user.uid, ...staff };
+     state.user = user;
+  listenStaffProfile(user.uid, async staff => {
+    if (!staff || staff.active === false) {
+      await logout();
+      $("loginError").textContent = "Your account is inactive. Contact the administrator.";
+      return;
+    }
+    state.staff = { uid: user.uid, ...staff };
+    $("loginView").classList.add("hidden");
+    $("appView").classList.remove("hidden");
+    $("userLabel").textContent = `${staff.name || user.email} · ${staff.role || "Coach"}`;
+
+    document.querySelectorAll(".admin-only").forEach(el =>
+      el.classList.toggle("hidden", staff.role !== "Admin")
+    );
+
+    if (!state.booted) {
+      state.booted = true;
+
+      renderSidebar($("sidebar"), MODULES, showPage);
+      if (staff.role !== "Admin") {
+        $("sidebar").querySelectorAll('[data-page="staff"]').forEach(el => el.classList.add("hidden"));
+      }
+
+      let studentsLoaded = false, paymentsLoaded = false;
+      const maybeShow = () => {
+        if (studentsLoaded && paymentsLoaded) showPage("dashboard");
+      };
+
+      listenStudents(list => {
+        state.students = list;
+        studentsLoaded = true;
+        document.dispatchEvent(new CustomEvent("students:updated"));
+        maybeShow();
+      });
+      listenPayments(list => {
+        state.payments = list;
+        paymentsLoaded = true;
+        document.dispatchEvent(new CustomEvent("payments:updated"));
+        maybeShow();
+      });
+      state.plans = await getPlansOnce();
+      document.dispatchEvent(new CustomEvent("app:ready"));
+    }
+  });
 
   $("loginView").classList.add("hidden");
   $("appView").classList.remove("hidden");
