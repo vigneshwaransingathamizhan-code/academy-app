@@ -1,5 +1,6 @@
 import {
-  listenAttendanceSessions, listenAttendanceRecords, saveAttendance,
+  listenAttendanceSessions, listenAttendanceRecords,
+  saveAttendance, editAttendanceWithRemark, getAttendanceAudit,
   sortStudentsByRegNo
 } from "../../../api.js";
 import { table, row, esc } from "../../../components/table.js";
@@ -8,6 +9,8 @@ let sessions = [];
 let records = [];
 let roster = [];
 let selectedSessionId = "";
+let originalStatuses = {};   // regNo → saved status (for edit diff)
+let isEditingSession = false;
 
 export function init(ctx) {
   const el = document.getElementById("page-attendance-mark");
@@ -27,6 +30,10 @@ export function init(ctx) {
     </div>
     <div class="card" id="markTable"></div>
     <div id="markMsg" style="margin-top:12px"></div>
+    <div class="card hidden" id="auditCard" style="margin-top:16px">
+      <h3 class="sectiontitle">Edit History</h3>
+      <div id="auditTable"></div>
+    </div>
   `;
 
   document.getElementById("markSessionSelect").onchange = e => {
@@ -51,10 +58,7 @@ function populateSessionSelect() {
   if (!sel) return;
   const current = sel.value;
   sel.innerHTML = '<option value="">Select a loaded session</option>' +
-    sessions
-      .filter(s => s.status !== "Deleted")
-      .map(s => `<option value="${esc(s.sessionId)}">${esc(s.batch)} — ${esc(s.date)} at ${esc(s.time)}</option>`)
-      .join("");
+    sessions.map(s => `<option value="${esc(s.sessionId)}">${esc(s.batch)} — ${esc(s.date)} at ${esc(s.time)}</option>`).join("");
   if (current) sel.value = current;
 }
 
@@ -63,27 +67,29 @@ function loadRoster(ctx) {
   const el = document.getElementById("markTable");
   if (!session) { el.innerHTML = '<div class="empty">Select a session above.</div>'; return; }
 
-  // Students in that batch, sorted by Reg No
-  const students = sortStudentsByRegNo(
-    ctx.state.students.filter(s => s.batch === session.batch)
-  );
+  const students = sortStudentsByRegNo(ctx.state.students.filter(s => s.batch === session.batch));
 
-  // Existing records for this session
   const existing = {};
+  originalStatuses = {};
   records.filter(r => r.sessionId === selectedSessionId).forEach(r => {
     existing[r.regNo] = r.status;
+    originalStatuses[r.regNo] = r.status;
   });
+
+  // If records already exist for this session, we are in EDIT mode
+  isEditingSession = Object.keys(existing).length > 0;
 
   roster = students.map(s => ({
     regNo: s.regNo,
     studentName: s.name,
-    status: existing[s.regNo] || "Absent" // default Absent
+    status: existing[s.regNo] || "Absent"
   }));
 
-  renderMarkTable(ctx, session);
+  renderMarkTable(ctx, session, isEditingSession);
+  loadAuditHistory(session.sessionId);
 }
 
-function renderMarkTable(ctx, session) {
+function renderMarkTable(ctx, session, editing) {
   const el = document.getElementById("markTable");
   if (!roster.length) { el.innerHTML = '<div class="empty">No students in this batch.</div>'; return; }
 
@@ -102,8 +108,15 @@ function renderMarkTable(ctx, session) {
     </tr>`).join("");
 
   el.innerHTML = `<div class="tablewrap"><table><thead><tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+    ${editing ? `
+    <div class="card" style="margin-top:16px;background:#fff8e6;border:1px solid #f0d59b">
+      <div class="notice" style="margin-bottom:10px;background:#fff3cd;border-color:#f0d59b;color:#7a5a00">
+        This session was already marked. To change any attendance, you must enter a remark.
+      </div>
+      <div class="field full"><label>EDIT REMARK *</label><textarea id="editRemark" rows="2" placeholder="Why are you changing attendance?"></textarea></div>
+    </div>` : ""}
     <div class="actions" style="margin-top:16px">
-      <button class="primary" id="saveMarkBtn">Save Attendance</button>
+      <button class="primary" id="saveMarkBtn">${editing ? "Save Changes" : "Save Attendance"}</button>
     </div>`;
 
   el.querySelectorAll("input[type=checkbox]").forEach(cb => {
@@ -115,27 +128,50 @@ function renderMarkTable(ctx, session) {
   });
 
   document.getElementById("saveMarkBtn").onclick = async () => {
+    const msg = document.getElementById("markMsg");
+    msg.innerHTML = "";
     const payload = roster.map(r => ({
       recordId: `REC-${selectedSessionId}-${r.regNo}`,
       regNo: r.regNo,
       studentName: r.studentName,
       status: r.status
     }));
-    try {
-      await saveAttendance(session, payload, ctx.currentUserName());
-      document.getElementById("markMsg").innerHTML = '<div class="success">Attendance saved.</div>';
-    } catch (err) {
-      document.getElementById("markMsg").innerHTML = '<div class="error">' + esc(err.message) + '</div>';
+
+    if (editing) {
+      const remarkEl = document.getElementById("editRemark");
+      const remark = remarkEl ? remarkEl.value.trim() : "";
+      const changed = roster.some(r => originalStatuses[r.regNo] !== r.status);
+      if (!changed) {
+        msg.innerHTML = '<div class="notice">No changes to save.</div>';
+        return;
+      }
+      if (!remark) {
+        msg.innerHTML = '<div class="error">Please enter a remark for the attendance change.</div>';
+        remarkEl.focus();
+        return;
+      }
+      try {
+        await editAttendanceWithRemark(session, payload, records.filter(r => r.sessionId === selectedSessionId), ctx.currentUserName(), remark);
+        msg.innerHTML = '<div class="success">Attendance updated with remark.</div>';
+      } catch (err) {
+        msg.innerHTML = '<div class="error">' + esc(err.message) + '</div>';
+      }
+    } else {
+      try {
+        await saveAttendance(session, payload, ctx.currentUserName());
+        msg.innerHTML = '<div class="success">Attendance saved.</div>';
+      } catch (err) {
+        msg.innerHTML = '<div class="error">' + esc(err.message) + '</div>';
+      }
     }
   };
+
   updateCounter();
 }
 
 function bulkToggle(present) {
   roster.forEach(r => r.status = present ? "Present" : "Absent");
-  document.querySelectorAll("#markTable input[type=checkbox]").forEach(cb => {
-    cb.checked = present;
-  });
+  document.querySelectorAll("#markTable input[type=checkbox]").forEach(cb => cb.checked = present);
   updateCounter();
 }
 
@@ -143,6 +179,24 @@ function updateCounter() {
   const counter = document.getElementById("markCounter");
   if (!counter) return;
   const present = roster.filter(r => r.status === "Present").length;
-  const absent = roster.length - present;
-  counter.textContent = `Present: ${present} | Absent: ${absent} | Total: ${roster.length}`;
+  counter.textContent = `Present: ${present} | Absent: ${roster.length - present} | Total: ${roster.length}`;
+}
+
+async function loadAuditHistory(sessionId) {
+  const card = document.getElementById("auditCard");
+  const tbl = document.getElementById("auditTable");
+  try {
+    const list = await getAttendanceAudit(sessionId);
+    if (!list.length) { card.classList.add("hidden"); return; }
+    card.classList.remove("hidden");
+    const html = list.map(a => row([
+      new Date(a.editedAt).toLocaleString(),
+      esc(a.editedByName),
+      esc(a.remark),
+      esc(a.changedStudents) + " student(s)"
+    ]));
+    tbl.innerHTML = table(["Edited At","Edited By","Remark","Changes"], html);
+  } catch (e) {
+    card.classList.add("hidden");
+  }
 }
