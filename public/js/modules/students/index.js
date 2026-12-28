@@ -18,6 +18,7 @@ export function init(ctx) {
       <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="secondary" id="downloadTemplateBtn">Download Sample Excel</button>
       <button class="secondary" id="uploadExcelBtn">Bulk Upload</button>
+      <button class="secondary" id="downloadAllStudents">Download Overall List</button>
       <input type="file" id="excelInput" accept=".xlsx,.xls,.csv" class="hidden">
       <button class="secondary" id="downloadBatchExcel">Download Batch Excel</button>
       <button class="secondary" id="downloadBatchPdf">Download Batch PDF</button>
@@ -62,7 +63,7 @@ export function init(ctx) {
     <div class="card" id="studentsTable"></div>
     <div id="bulkMsg"></div>
   `;
-
+document.getElementById("downloadAllStudents").onclick = () => downloadOverall(ctx);
   document.getElementById("showStudentForm").onclick = () =>
     document.getElementById("studentFormCard").classList.toggle("hidden");
   document.getElementById("cancelStudent").onclick = () => {
@@ -356,4 +357,22 @@ function downloadBatchPdf(ctx) {
     y += 6;
   });
   doc.save(`Students_${activeBatchFilter || "All"}.pdf`);
+}
+function downloadOverall(ctx) {
+  const list = sortStudentsByRegNo(ctx.state.students);
+  const rows = list.map((s, i) => ({
+    "Serial Number": i + 1,
+    "Registration Number": s.regNo,
+    "Student Name": s.name,
+    "Phone Number": s.mobile || "",
+    "Date of Birth": s.dob || "",
+    "Date of Joining": s.joiningDate || "",
+    "Gender": s.gender || "",
+    "Batch": s.batch || "",
+    "Remarks": s.remarks || ""
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Overall Students");
+  XLSX.writeFile(wb, "Overall_Student_List.xlsx");
 }
