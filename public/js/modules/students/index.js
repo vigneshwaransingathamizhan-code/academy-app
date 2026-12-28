@@ -16,11 +16,13 @@ export function init(ctx) {
     <div class="pagehead">
       <div><h1>Students</h1><p class="sub">Search, register, bulk upload, and manage students</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="secondary" id="downloadTemplateBtn">Download Sample Excel</button>
-        <button class="secondary" id="uploadExcelBtn">Bulk Upload</button>
-        <input type="file" id="excelInput" accept=".xlsx,.xls,.csv" class="hidden">
-        <button class="primary" id="showStudentForm">＋ Add student</button>
-      </div>
+      <button class="secondary" id="downloadTemplateBtn">Download Sample Excel</button>
+      <button class="secondary" id="uploadExcelBtn">Bulk Upload</button>
+      <input type="file" id="excelInput" accept=".xlsx,.xls,.csv" class="hidden">
+      <button class="secondary" id="downloadBatchExcel">Download Batch Excel</button>
+      <button class="secondary" id="downloadBatchPdf">Download Batch PDF</button>
+      <button class="primary" id="showStudentForm">＋ Add student</button>
+    </div>
     </div>
 
     <div id="studentFormCard" class="card hidden" style="margin-bottom:18px">
@@ -98,6 +100,8 @@ export function init(ctx) {
   document.getElementById("uploadExcelBtn").onclick = () => document.getElementById("excelInput").click();
   document.getElementById("excelInput").addEventListener("change", e => handleExcelUpload(ctx, e));
   document.getElementById("downloadTemplateBtn").onclick = downloadSampleExcel;
+  document.getElementById("downloadBatchExcel").onclick = () => downloadBatchExcel(ctx);
+  document.getElementById("downloadBatchPdf").onclick = () => downloadBatchPdf(ctx);
 
   document.addEventListener("students:updated", () => render(ctx));
   render(ctx);
@@ -122,6 +126,18 @@ function render(ctx) {
   }
 
   document.getElementById("studentCount").textContent = list.length + " shown";
+  const counts = {};
+  ctx.state.students.forEach(s => {
+    const b = s.batch === "Discontinued" ? "Discontinued" : (s.batch || "Unassigned");
+    counts[b] = (counts[b] || 0) + 1;
+  });
+  document.querySelectorAll("#batchPills .pill").forEach(p => {
+    const b = p.dataset.batch;
+    const count = b === "All Active"
+      ? ctx.state.students.filter(x => x.batch !== "Discontinued").length
+      : (counts[b] || 0);
+    p.textContent = `${b} (${count})`;
+  });
   const isAdmin = ctx.currentRole() === "Admin";
 
   const headers = ["S. No.", "Reg No", "Student", "Phone", "DOB", "Joining", "Gender", "Batch", "Remarks", "Coverage Until", "Status"];
@@ -292,4 +308,52 @@ async function handleExcelUpload(ctx, e) {
   } finally {
     e.target.value = ""; // reset file input
   }
+}
+function getFilteredStudents(ctx) {
+  let list = sortStudentsByRegNo(ctx.state.students);
+  if (activeBatchFilter === "All Active") list = list.filter(s => s.batch !== "Discontinued");
+  else list = list.filter(s => s.batch === activeBatchFilter);
+  return list;
+}
+
+function downloadBatchExcel(ctx) {
+  const list = getFilteredStudents(ctx);
+  const rows = list.map((s, i) => ({
+    "S.No": i + 1,
+    "Reg No": s.regNo,
+    "Student Name": s.name,
+    "Batch": s.batch,
+    "Phone": s.mobile,
+    "Joining Date": s.joiningDate || ""
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, activeBatchFilter || "Students");
+  XLSX.writeFile(wb, `Students_${activeBatchFilter || "All"}.xlsx`);
+}
+
+function downloadBatchPdf(ctx) {
+  const list = getFilteredStudents(ctx);
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  doc.setFontSize(14);
+  doc.text(`Singathamizhan Silambam Academy — ${activeBatchFilter || "All Students"}`, 14, 18);
+  let y = 28;
+  doc.setFontSize(10);
+  doc.text("S.No", 14, y);
+  doc.text("Reg No", 28, y);
+  doc.text("Student Name", 50, y);
+  doc.text("Batch", 130, y);
+  doc.text("Phone", 160, y);
+  y += 6;
+  list.forEach((s, i) => {
+    if (y > 280) { doc.addPage(); y = 20; }
+    doc.text(String(i + 1), 14, y);
+    doc.text(String(s.regNo), 28, y);
+    doc.text(String(s.name).slice(0, 40), 50, y);
+    doc.text(String(s.batch || ""), 130, y);
+    doc.text(String(s.mobile || ""), 160, y);
+    y += 6;
+  });
+  doc.save(`Students_${activeBatchFilter || "All"}.pdf`);
 }
