@@ -337,6 +337,7 @@ export function listenAttendanceRecords(cb) {
   });
 }
 
+/* Save first-time attendance (no remark required) */
 export async function saveAttendance(session, records, markedByName) {
   const updates = {};
   records.forEach(r => {
@@ -347,15 +348,77 @@ export async function saveAttendance(session, records, markedByName) {
       batch: session.batch,
       regNo: r.regNo,
       studentName: r.studentName,
-      status: r.status
+      status: r.status,
+      source: "manual"
     };
   });
   await update(ref(db, "attendance_records"), updates);
   await update(ref(db, `attendance_sessions/${session.sessionId}`), {
     markedByName,
     markedAt: Date.now(),
-    status: "Completed"
+    status: "Completed",
+    source: "manual"
   });
+}
+
+/* Save edited attendance with mandatory remark + audit log */
+export async function editAttendanceWithRemark(session, records, previousRecords, editedByName, remark) {
+  const updates = {};
+  const before = {};
+  const after = {};
+
+  records.forEach(r => {
+    updates[`${r.recordId}`] = {
+      sessionId: session.sessionId,
+      date: session.date,
+      time: session.time,
+      batch: session.batch,
+      regNo: r.regNo,
+      studentName: r.studentName,
+      status: r.status,
+      source: "manual"
+    };
+    const prev = previousRecords.find(p => p.regNo === r.regNo);
+    const prevStatus = prev ? prev.status : "Absent";
+    if (prevStatus !== r.status) {
+      before[r.regNo] = prevStatus;
+      after[r.regNo] = r.status;
+    }
+  });
+
+  await update(ref(db, "attendance_records"), updates);
+
+  const auditId = "AUD-" + crypto.randomUUID();
+  await set(ref(db, `attendance_audit/${session.sessionId}/${auditId}`), {
+    auditId,
+    sessionId: session.sessionId,
+    date: session.date,
+    time: session.time,
+    batch: session.batch,
+    editedByName,
+    editedAt: Date.now(),
+    remark,
+    changedStudents: Object.keys(after).length,
+    beforeValues: before,
+    afterValues: after
+  });
+
+  const sessionSnap = await get(ref(db, `attendance_sessions/${session.sessionId}`));
+  const existing = sessionSnap.val() || {};
+  await update(ref(db, `attendance_sessions/${session.sessionId}`), {
+    lastEditedByName: editedByName,
+    lastEditedAt: Date.now(),
+    editCount: Number(existing.editCount || 0) + 1
+  });
+}
+
+/* Read audit history for a session */
+export async function getAttendanceAudit(sessionId) {
+  const snap = await get(ref(db, `attendance_audit/${sessionId}`));
+  const data = snap.val() || {};
+  return Object.entries(data)
+    .map(([id, a]) => ({ id, ...a }))
+    .sort((a, b) => (b.editedAt || 0) - (a.editedAt || 0));
 }
 
 
