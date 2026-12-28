@@ -2,6 +2,7 @@ import { login, logout, onUserChange } from "./auth.js";
 import { listenStaffProfile, listenStudents, listenPayments, getPlansOnce } from "./api.js";
 import { renderSidebar, markActive } from "./components/sidebar.js";
 
+import * as FeeRegister from "./modules/fee/fee-register/index.js";
 import * as Dashboard from "./modules/dashboard/index.js";
 import * as Students from "./modules/students/index.js";
 import * as CollectFee from "./modules/fee/collect-fee/index.js";
@@ -33,7 +34,8 @@ export const MODULES = [
       { id: "collect-fee",     label: "Collect Fee",        icon: "＋", page: CollectFee },
       { id: "fee-plans",       label: "Fee Plans",          icon: "⚙", page: FeePlans },
       { id: "payment-history", label: "Payment History",    icon: "▤", page: PaymentHistory },
-      { id: "annual-tracker",  label: "Annual Fee Tracker", icon: "▦", page: AnnualTracker }
+      { id: "annual-tracker",  label: "Annual Fee Tracker", icon: "▦", page: AnnualTracker },
+      { id: "fee-register", label: "Fee Register", icon: "▤", page: FeeRegister }
   ]},
   { id: "staff",    label: "Staff Accounts",  icon: "♧", adminOnly: true, page: Staff },
   { id: "password", label: "Change Password", icon: "⚿", page: Password }
