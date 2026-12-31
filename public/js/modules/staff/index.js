@@ -198,9 +198,21 @@ function openDeleteStaff(target) {
       confirmButton.innerHTML = '<span class="staff-delete-submit-icon">⌫</span> Delete account';
       confirmButton.disabled = input.value.trim().toLowerCase() !== email.toLowerCase();
       status.className = "staff-delete-status is-error";
-      status.textContent = err.message || "The account could not be deleted. Please try again.";
+      status.textContent = staffDeletionErrorMessage(err);
     }
   };
+}
+
+function staffDeletionErrorMessage(error) {
+  const code = String(error?.code || "").replace(/^functions\//, "");
+  if (code === "internal") {
+    return error.message && error.message !== "internal"
+      ? error.message
+      : "The server could not delete this account. Check that the staff deletion function is deployed and has Firebase Authentication Admin permission.";
+  }
+  if (code === "not-found") return "The deletion function is not deployed yet. Wait for the GitHub Functions deployment to finish, then try again.";
+  if (code === "unavailable" || code === "deadline-exceeded") return "Firebase is temporarily unavailable. Try again in a moment.";
+  return error?.message || "The account could not be deleted. Please try again.";
 }
 
 function showToast(kind, title, message) {

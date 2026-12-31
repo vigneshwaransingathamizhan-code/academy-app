@@ -2,6 +2,7 @@ const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { getDatabase } = require("firebase-admin/database");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const logger = require("firebase-functions/logger");
 
 initializeApp({
   databaseURL: "https://singathamizhansilambamacademy1-default-rtdb.firebaseio.com"
@@ -46,9 +47,31 @@ exports.deleteStaffAccount = onCall(async request => {
     await auth.deleteUser(targetUid);
   } catch (error) {
     // Allow retrying a delete when the Auth user was removed but its profile cleanup failed.
-    if (error.code !== "auth/user-not-found") throw error;
+    if (error.code !== "auth/user-not-found") {
+      logger.error("Staff Auth account deletion failed", {
+        targetUid,
+        code: error.code || "unknown",
+        message: error.message || "No error message"
+      });
+      throw new HttpsError(
+        "internal",
+        "Firebase could not remove the sign-in account. Check the function's Firebase Authentication Admin permission."
+      );
+    }
   }
-  await staffRef.remove();
+  try {
+    await staffRef.remove();
+  } catch (error) {
+    logger.error("Staff profile cleanup failed after Auth account deletion", {
+      targetUid,
+      code: error.code || "unknown",
+      message: error.message || "No error message"
+    });
+    throw new HttpsError(
+      "internal",
+      "The sign-in account was removed, but its staff profile could not be cleaned up. Retry this action."
+    );
+  }
 
   return { deleted: true, email: target.email || target.username || "" };
 });
