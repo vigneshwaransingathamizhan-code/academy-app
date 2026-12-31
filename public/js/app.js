@@ -126,6 +126,8 @@ onUserChange(async user => {
   }
   localStorage.setItem("academyAuthSession", "active");
   state.user = user;
+  $("authLoading").querySelector("h1").textContent = "Checking staff access";
+  $("authLoading").querySelector(".sub").textContent = "Your sign-in is restored. Loading your account…";
   listenStaffProfile(user.uid, async staff => {
     if (!staff || staff.active === false) {
       localStorage.removeItem("academyAuthSession");
