@@ -1,4 +1,4 @@
-import { updatePayment, voidPayment } from "../../../api.js";
+import { updatePayment, voidPayment, isPaymentActive } from "../../../api.js";
 import { table, row, esc, money, fmtDate } from "../../../components/table.js";
 
 export function init(ctx) {
@@ -41,12 +41,12 @@ function render(ctx) {
     const cells = [
       esc(p.receiptNo), fmtDate(p.paymentDate), esc(p.regNo), esc(p.studentName),
       money(p.amount), esc(p.paymentMode), esc(p.receivedBy),
-      p.transactionStatus === "VOID"
-        ? '<span class="tag" style="background:#fff0ee;color:#c0392b">DELETED</span>'
+      !isPaymentActive(p)
+        ? '<span class="tag" style="background:#fff0ee;color:#c0392b">VOID</span>'
         : '<span class="tag">ACTIVE</span>'
     ];
     if (isAdmin) {
-      cells.push(p.transactionStatus === "VOID" ? "—"
+      cells.push(!isPaymentActive(p) ? "—"
         : `<button class="secondary" data-edit="${esc(p.txnId)}">Edit</button>
            <button class="danger" data-void="${esc(p.txnId)}">Delete</button>`);
     }
@@ -110,13 +110,13 @@ function openVoid(ctx, txnId) {
   modal.className = "modalback";
   modal.innerHTML = `
     <div class="modal">
-      <div class="modalhead"><div><h2>Delete payment</h2></div><button class="modalclose">✕</button></div>
+      <div class="modalhead"><div><h2>Void payment</h2></div><button class="modalclose">✕</button></div>
       <div class="notice">Marked as VOID. Stays in audit history; excluded from totals.</div>
       <div class="field"><label>DETAILS</label><div class="readonlybox">${esc(p.receiptNo)} · ${esc(p.studentName)} · ${fmtDate(p.paymentDate)} · ${money(p.amount)}</div></div>
       <div class="field" style="margin-top:14px"><label>REASON *</label><textarea id="voidReason" rows="3"></textarea></div>
       <div class="modalactions">
         <button type="button" class="secondary" id="cancelVoid">Cancel</button>
-        <button type="button" class="danger-solid" id="confirmVoid">Delete</button>
+        <button type="button" class="danger-solid" id="confirmVoid">Void payment</button>
       </div>
     </div>`;
   document.getElementById("modalRoot").appendChild(modal);

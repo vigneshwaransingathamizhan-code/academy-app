@@ -2,6 +2,7 @@ import { getAllPlansOnce, savePlan, deletePlan } from "../../../api.js";
 import { table, row, esc, money, BATCHES } from "../../../components/table.js";
 
 export function init(ctx) {
+  const canManagePlans = ctx.currentRole() === "Admin" || ctx.state.staff?.canManageFees === true;
   const el = document.getElementById("page-fee-plans");
   el.innerHTML = `
     <div class="pagehead"><div><h1>Fee Plans</h1><p class="sub">Add, edit, or remove fee structure plans</p></div>
@@ -31,6 +32,7 @@ export function init(ctx) {
     <div class="card" id="plansTable"></div>
   `;
 
+  document.getElementById("showPlanForm").classList.toggle("hidden", !canManagePlans);
   document.getElementById("showPlanForm").onclick = () => openForm();
   document.getElementById("cancelPlan").onclick = () => {
     document.getElementById("planFormCard").classList.add("hidden");
@@ -42,42 +44,46 @@ export function init(ctx) {
     const f = Object.fromEntries(new FormData(e.target).entries());
     const oldId = f.originalId;
     try {
-      const newId = await savePlan(f.planId, {
+      await savePlan(f.planId, {
         name: f.name,
         durationMonths: Number(f.durationMonths),
         category: f.category,
         amount: Number(f.amount || 0),
         active: f.active === "true"
-      });
-      if (oldId && oldId !== newId) await deletePlan(oldId);
+      }, oldId);
       document.getElementById("planFormCard").classList.add("hidden");
-      await refreshPlans(ctx);
+      await refreshPlans(ctx, canManagePlans);
     } catch (err) {
       document.getElementById("planMsg").innerHTML = '<div class="error">' + esc(err.message) + '</div>';
     }
   });
 
-  refreshPlans(ctx);
+  refreshPlans(ctx, canManagePlans);
 }
 
-async function refreshPlans(ctx) {
+async function refreshPlans(ctx, canManagePlans) {
   const plans = await getAllPlansOnce();
   ctx.state.plans = plans.filter(p => p.active !== false);
   document.dispatchEvent(new CustomEvent("plans:updated"));
   const el = document.getElementById("plansTable");
-  const headers = ["Plan ID","Name","Months","Category","Amount","Active","Action"];
+  const headers = ["Plan ID","Name","Months","Category","Amount","Active"];
+  if (canManagePlans) headers.push("Action");
   const html = plans.map(p => row([
     esc(p.planId), esc(p.name), p.durationMonths, esc(p.category),
-    money(p.amount), p.active ? "Yes" : "No",
-    `<button class="secondary plan-edit-btn" data-id="${esc(p.planId)}">Edit</button>
-     <button class="danger plan-del-btn" data-id="${esc(p.planId)}">Delete</button>`
+    money(p.amount), p.active !== false ? "Yes" : "No",
+    ...(canManagePlans ? [`<button class="secondary plan-edit-btn" data-id="${esc(p.planId)}">Edit</button>
+     <button class="danger plan-del-btn" data-id="${esc(p.planId)}">Delete</button>`] : [])
   ]));
   el.innerHTML = table(headers, html);
   el.querySelectorAll(".plan-edit-btn").forEach(b => b.onclick = () => openForm(b.dataset.id));
   el.querySelectorAll(".plan-del-btn").forEach(b => b.onclick = async () => {
     if (!confirm("Delete plan " + b.dataset.id + "?")) return;
-    await deletePlan(b.dataset.id);
-    await refreshPlans(ctx);
+    try {
+      await deletePlan(b.dataset.id);
+      await refreshPlans(ctx, canManagePlans);
+    } catch (err) {
+      alert(err.message);
+    }
   });
 }
 

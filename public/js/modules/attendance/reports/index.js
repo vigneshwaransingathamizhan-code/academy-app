@@ -58,29 +58,35 @@ function computeBatch(ctx) {
   const month = document.getElementById("rbMonth").value; // "YYYY-MM" or ""
   if (!batch) { alert("Select a batch."); return; }
 
+  const sessionsWithRecords = new Set(records.map(r => r.sessionId));
   const batchSessions = sessions.filter(s =>
-    s.batch === batch && (!month || String(s.date).startsWith(month))
+    s.batch === batch &&
+    (!month || String(s.date).startsWith(month)) &&
+    (s.status === "Completed" || sessionsWithRecords.has(s.sessionId))
   );
-  const totalClasses = batchSessions.length;
 
   const students = ctx.state.students
     .filter(s => s.batch === batch)
     .sort((a, b) => String(a.regNo).localeCompare(String(b.regNo), undefined, { numeric: true }));
 
   const rows = students.map(s => {
+    const eligibleSessions = batchSessions.filter(bs => !s.joiningDate || bs.date >= s.joiningDate);
     const studentRecs = records.filter(r =>
-      r.regNo === s.regNo && batchSessions.some(bs => bs.sessionId === r.sessionId)
+      r.regNo === s.regNo && eligibleSessions.some(bs => bs.sessionId === r.sessionId)
     );
     const present = studentRecs.filter(r => r.status === "Present").length;
-    const pct = totalClasses ? Math.round((present / totalClasses) * 100) : 0;
-    return { s, present, total: totalClasses, pct };
+    const pct = eligibleSessions.length ? Math.round((present / eligibleSessions.length) * 100) : 0;
+    return { s, present, total: eligibleSessions.length, pct };
   });
 
-  const avg = rows.length ? Math.round(rows.reduce((a, r) => a + r.pct, 0) / rows.length) : 0;
+  const studentsWithEligibleSessions = rows.filter(r => r.total > 0);
+  const avg = studentsWithEligibleSessions.length
+    ? Math.round(studentsWithEligibleSessions.reduce((a, r) => a + r.pct, 0) / studentsWithEligibleSessions.length)
+    : 0;
 
   document.getElementById("rbSummary").innerHTML = `
     <div class="grid stats" style="margin:12px 0 0">
-      <div class="card"><div class="statlabel">CLASSES CONDUCTED</div><div class="statvalue">${totalClasses}</div></div>
+      <div class="card"><div class="statlabel">CLASSES CONDUCTED</div><div class="statvalue">${batchSessions.length}</div></div>
       <div class="card"><div class="statlabel">AVERAGE ATTENDANCE</div><div class="statvalue">${avg}%</div></div>
       <div class="card"><div class="statlabel">STUDENTS IN BATCH</div><div class="statvalue">${students.length}</div></div>
     </div>`;

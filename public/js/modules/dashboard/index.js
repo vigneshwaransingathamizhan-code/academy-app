@@ -1,4 +1,5 @@
-import { table, row, money, fmtDate, esc } from "../../components/table.js";
+import { table, row, money, fmtDate, esc, todayISO } from "../../components/table.js";
+import { getMembershipSummaries, isPaymentActive } from "../../api.js";
 
 export function init(ctx) {
   render(ctx);
@@ -11,12 +12,14 @@ function render(ctx) {
   const el = document.getElementById("page-dashboard");
   if (!el) return;
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO();
   const month = today.slice(0, 7);
-  const active = s.payments.filter(p => p.transactionStatus !== "VOID");
+  const active = s.payments.filter(isPaymentActive)
+    .sort((a, b) => String(b.paymentDate || "").localeCompare(String(a.paymentDate || "")) || Number(b.createdAt || 0) - Number(a.createdAt || 0));
   const totalStudents = s.students.length;
-  const activeMemberships = s.students.filter(x => x.currentExpiry && x.currentExpiry >= today).length;
-  const expired = s.students.filter(x => x.currentExpiry && x.currentExpiry < today).length;
+  const memberships = getMembershipSummaries(s.students, s.payments, today);
+  const activeMemberships = [...memberships.values()].filter(x => x.status === "Active").length;
+  const expired = [...memberships.values()].filter(x => x.status === "Expired").length;
   const todayTotal = active.filter(p => p.paymentDate === today).reduce((a, p) => a + Number(p.amount || 0), 0);
   const monthTotal = active.filter(p => p.paymentDate?.slice(0,7) === month).reduce((a, p) => a + Number(p.amount || 0), 0);
   const allTotal = active.reduce((a, p) => a + Number(p.amount || 0), 0);

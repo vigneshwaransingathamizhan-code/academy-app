@@ -1,6 +1,6 @@
 import { db } from "./firebase-config.js";
 import {
-  ref, get, set, update, push, onValue, remove
+  ref, get, set, update, push, onValue, remove, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
 
 /* ---------- STAFF ---------- */
@@ -26,7 +26,8 @@ export async function getStudentsOnce() {
   return Object.entries(data).map(([regNo, s]) => ({ regNo, ...s }));
 }
 export async function addStudent(regNo, data) {
-  await set(ref(db, `students/${regNo}`), {
+  const key = validateStudentKey(regNo);
+  const result = await runTransaction(ref(db, `students/${key}`), current => current === null ? ({
     serialNumber: data.serialNumber || "",
     name: data.name,
     category: data.category,
@@ -41,23 +42,41 @@ export async function addStudent(regNo, data) {
     currentExpiry: "",
     membershipStatus: "Not Started",
     createdAt: Date.now()
-  });
+  }) : undefined);
+  if (!result.committed) throw new Error("Registration number already exists.");
 }
 export async function updateStudent(oldRegNo, newRegNo, data) {
+  const newKey = validateStudentKey(newRegNo);
   if (oldRegNo !== newRegNo) {
     const existing = (await get(ref(db, `students/${oldRegNo}`))).val();
     if (!existing) throw new Error("Student not found.");
-    await set(ref(db, `students/${newRegNo}`), { ...existing, ...data, updatedAt: Date.now() });
-    await remove(ref(db, `students/${oldRegNo}`));
-    const payments = (await get(ref(db, "payments"))).val() || {};
-    const updates = {};
-    Object.entries(payments).forEach(([txnId, p]) => {
-      if (p.regNo === oldRegNo) updates[`${txnId}/regNo`] = newRegNo;
-    });
-    if (Object.keys(updates).length) await update(ref(db, "payments"), updates);
+    const result = await runTransaction(ref(db, `students/${newKey}`), current => current === null
+      ? ({ ...existing, ...data, updatedAt: Date.now() })
+      : undefined);
+    if (!result.committed) throw new Error("Registration number already exists.");
+    try {
+      const payments = (await get(ref(db, "payments"))).val() || {};
+      const updates = { [`students/${oldRegNo}`]: null };
+      Object.entries(payments).forEach(([txnId, p]) => {
+        if (p.regNo === oldRegNo) updates[`payments/${txnId}/regNo`] = newKey;
+      });
+      await update(ref(db), updates);
+    } catch (err) {
+      await remove(ref(db, `students/${newKey}`));
+      throw err;
+    }
   } else {
-    await update(ref(db, `students/${newRegNo}`), { ...data, updatedAt: Date.now() });
+    await update(ref(db, `students/${newKey}`), { ...data, updatedAt: Date.now() });
   }
+}
+
+function validateStudentKey(regNo) {
+  const key = String(regNo || "").trim();
+  if (!key) throw new Error("Registration number is required.");
+  if (/[.#$\[\]\/\u0000-\u001F\u007F]/.test(key)) {
+    throw new Error("Registration number contains characters Firebase does not allow.");
+  }
+  return key;
 }
 
 /* ---------- PAYMENTS ---------- */
@@ -144,6 +163,54 @@ export async function getAllPlansOnce() {
   return Object.entries(data).map(([planId, p]) => ({ planId, ...p }));
 }
 
+export function isPaymentActive(payment) {
+  return String(payment?.transactionStatus || "ACTIVE").toUpperCase() !== "VOID";
+}
+
+export function getMembershipSummary(student, payments, today = isoDate(new Date())) {
+  const regNo = String(student?.regNo || "").trim();
+  const history = (payments || []).filter(p => String(p.regNo || "").trim() === regNo);
+  const membershipHistory = history.filter(p =>
+    Number(p.durationMonths || 0) > 0 || p.membershipStart || p.membershipEnd
+  );
+  const activeMembershipHistory = membershipHistory.filter(isPaymentActive);
+  const ends = activeMembershipHistory
+    .map(payment => {
+      if (payment.membershipEnd && /^\d{4}-\d{2}-\d{2}$/.test(payment.membershipEnd)) {
+        return payment.membershipEnd;
+      }
+      const duration = Number(payment.durationMonths || 0);
+      const startValue = payment.membershipStart || payment.paymentDate;
+      if (duration <= 0 || !startValue) return "";
+      const start = new Date(`${startValue}T12:00:00`);
+      if (isNaN(start.getTime())) return "";
+      return isoDate(monthEndFromIndex(monthIndex(start) + duration - 1));
+    })
+    .filter(Boolean);
+  const expiry = membershipHistory.length
+    ? (ends.sort().at(-1) || "")
+    : (student?.currentExpiry || "");
+  const status = expiry
+    ? (expiry >= today ? "Active" : "Expired")
+    : (activeMembershipHistory.length ? "Expired" : (membershipHistory.length ? "Not Started" : (student?.membershipStatus || "Not Started")));
+  return { expiry, status };
+}
+
+export function getMembershipSummaries(students, payments, today = isoDate(new Date())) {
+  const paymentsByRegNo = new Map();
+  for (const payment of payments || []) {
+    const regNo = String(payment.regNo || "").trim();
+    if (!paymentsByRegNo.has(regNo)) paymentsByRegNo.set(regNo, []);
+    paymentsByRegNo.get(regNo).push(payment);
+  }
+  const summaries = new Map();
+  for (const student of students || []) {
+    const regNo = String(student.regNo || "").trim();
+    summaries.set(regNo, getMembershipSummary(student, paymentsByRegNo.get(regNo) || [], today));
+  }
+  return summaries;
+}
+
 /* ---------- COVERAGE + MONTH HELPERS ---------- */
 export function monthIndex(d) { return d.getFullYear() * 12 + d.getMonth(); }
 export function monthStartFromIndex(n) { return new Date(Math.floor(n/12), ((n%12)+12)%12, 1, 12, 0, 0); }
@@ -157,7 +224,7 @@ export function computeCoverage(paymentDate, durationMonths, existingPayments, r
   const payMonth = monthIndex(new Date(paymentDate + "T12:00:00"));
   let latestCovered = null;
   existingPayments.forEach(p => {
-    if (p.regNo !== regNo || p.transactionStatus === "VOID") return;
+    if (p.regNo !== regNo || !isPaymentActive(p)) return;
     const months = Number(p.durationMonths || 0);
     if (months <= 0) return;
     const start = p.membershipStart ? new Date(p.membershipStart + "T12:00:00") : null;
@@ -183,7 +250,7 @@ export function computeAnnualTracker(students, payments, year) {
 
   // 1. Calculate covered months from active payments.
   Object.values(payments || {}).forEach(p => {
-    if (String(p.transactionStatus || "ACTIVE").toUpperCase() === "VOID") return;
+    if (!isPaymentActive(p)) return;
 
     const reg = String(p.regNo || "").trim();
     const duration = Number(p.durationMonths || 0);
@@ -217,7 +284,7 @@ export function computeAnnualTracker(students, payments, year) {
   const monthTotals = Array(12).fill(0);
 
   Object.values(payments || {}).forEach(p => {
-    if (String(p.transactionStatus || "ACTIVE").toUpperCase() === "VOID") return;
+    if (!isPaymentActive(p)) return;
     if (!p.paymentDate) return;
 
     const paymentDate = new Date(p.paymentDate + "T12:00:00");
@@ -275,6 +342,8 @@ export async function bulkAddStudents(rows) {
   rows.forEach(r => {
     const regNo = String(r.regNo || "").trim();
     if (!regNo) return;
+    validateStudentKey(regNo);
+    if (Object.hasOwn(updates, regNo)) throw new Error(`Duplicate registration number in upload: ${regNo}`);
     updates[regNo] = {
       serialNumber: "", // dynamic in UI
       name: r.name,
@@ -292,7 +361,14 @@ export async function bulkAddStudents(rows) {
       createdAt: Date.now()
     };
   });
-  if (Object.keys(updates).length) await update(ref(db, "students"), updates);
+  if (Object.keys(updates).length) {
+    const result = await runTransaction(ref(db, "students"), current => {
+      const existing = current || {};
+      if (Object.keys(updates).some(regNo => Object.hasOwn(existing, regNo))) return undefined;
+      return { ...existing, ...updates };
+    });
+    if (!result.committed) throw new Error("One or more registration numbers already exist. Refresh the student list and upload again.");
+  }
   return Object.keys(updates).length;
 }
 
@@ -321,15 +397,13 @@ export async function createAttendanceSession({ date, time, batch, loadedByName 
 }
 
 export async function deleteAttendanceSession(sessionId) {
-  await remove(ref(db, `attendance_sessions/${sessionId}`));
-  // Cascade delete records
+  const updates = { [`attendance_sessions/${sessionId}`]: null };
   const snap = await get(ref(db, "attendance_records"));
   const data = snap.val() || {};
-  const updates = {};
   Object.entries(data).forEach(([recordId, r]) => {
-    if (r.sessionId === sessionId) updates[recordId] = null;
+    if (r.sessionId === sessionId) updates[`attendance_records/${recordId}`] = null;
   });
-  if (Object.keys(updates).length) await update(ref(db, "attendance_records"), updates);
+  await update(ref(db), updates);
 }
 
 /* ---------- ATTENDANCE RECORDS ---------- */
@@ -466,16 +540,39 @@ export async function regNoExists(regNo) {
 }
 
 /* ---------- FEE PLANS CRUD ---------- */
-export async function savePlan(planId, data) {
+export async function savePlan(planId, data, originalId = "") {
   const key = String(planId || "").trim().toUpperCase().replace(/\s+/g, "-");
   if (!key) throw new Error("Plan ID is required.");
-  await set(ref(db, `plans/${key}`), {
+  if (/[.#$\[\]\/\u0000-\u001F\u007F]/.test(key)) {
+    throw new Error("Plan ID contains characters Firebase does not allow.");
+  }
+  const plan = {
     name: data.name,
     durationMonths: Number(data.durationMonths || 0),
     category: data.category || "All",
     amount: Number(data.amount || 0),
     active: data.active !== false
+  };
+  if (!String(plan.name || "").trim()) throw new Error("Plan name is required.");
+  if (!Number.isFinite(plan.durationMonths) || plan.durationMonths < 0 || plan.durationMonths > 120) {
+    throw new Error("Duration must be between 0 and 120 months.");
+  }
+  if (!Number.isFinite(plan.amount) || plan.amount < 0) throw new Error("Amount must be zero or greater.");
+
+  const oldKey = String(originalId || "").trim();
+  const result = await runTransaction(ref(db, "plans"), current => {
+    const plans = current || {};
+    if (oldKey && oldKey !== key && !Object.hasOwn(plans, oldKey)) return undefined;
+    if (oldKey !== key && Object.hasOwn(plans, key)) return undefined;
+    const next = { ...plans, [key]: plan };
+    if (oldKey && oldKey !== key) delete next[oldKey];
+    return next;
   });
+  if (!result.committed) {
+    throw new Error(oldKey && oldKey !== key
+      ? "Plan ID already exists or the plan being edited no longer exists."
+      : "Plan ID already exists.");
+  }
   return key;
 }
 export async function deletePlan(planId) {

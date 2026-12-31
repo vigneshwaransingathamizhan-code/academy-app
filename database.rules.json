@@ -22,7 +22,7 @@
     },
     "plans": {
       ".read": "auth != null",
-      ".write": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'"
+      ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || root.child('staff').child(auth.uid).child('canManageFees').val() === true)"
     },
     "settings": {
       ".read": "auth != null",
@@ -30,7 +30,10 @@
     },
     "attendance_sessions": {
       ".read": "auth != null",
-      ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || root.child('staff').child(auth.uid).child('canLoadAttendance').val() === true)"
+      ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || root.child('staff').child(auth.uid).child('canLoadAttendance').val() === true)",
+      "$sessionId": {
+        ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || root.child('staff').child(auth.uid).child('canLoadAttendance').val() === true || (root.child('staff').child(auth.uid).child('canMarkAttendance').val() === true && data.exists() && newData.exists() && data.child('date').val() === newData.child('date').val() && data.child('time').val() === newData.child('time').val() && data.child('batch').val() === newData.child('batch').val() && data.child('loadedByName').val() === newData.child('loadedByName').val() && data.child('loadedAt').val() === newData.child('loadedAt').val()))"
+      }
     },
     "attendance_records": {
       ".read": "auth != null",

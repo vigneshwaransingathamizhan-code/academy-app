@@ -14,6 +14,10 @@ let isEditingSession = false;
 
 export function init(ctx) {
   const el = document.getElementById("page-attendance-mark");
+  if (ctx.currentRole() !== "Admin" && ctx.state.staff?.canMarkAttendance !== true) {
+    el.innerHTML = '<div class="pagehead"><div><h1>Mark Attendance</h1><p class="sub">Take roll call for a session</p></div></div><div class="notice">Your account does not have permission to mark attendance.</div>';
+    return;
+  }
   el.innerHTML = `
     <div class="pagehead"><div><h1>Mark Attendance</h1><p class="sub">Take roll call for a session</p></div></div>
     <div class="card" style="margin-bottom:16px">

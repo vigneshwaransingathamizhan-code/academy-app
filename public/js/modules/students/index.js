@@ -2,7 +2,7 @@ import { db } from "../../firebase-config.js";
 import { ref, get, update, remove } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
 import {
   addStudent, bulkAddStudents, sortStudentsByRegNo,
-  normalizeBatch, parseExcelDate, regNoExists
+  normalizeBatch, parseExcelDate, regNoExists, getMembershipSummaries
 } from "../../api.js";
 import {
   table, row, esc, fmtDate, BATCHES, ACTIVE_BATCHES, formatPhones
@@ -64,6 +64,9 @@ export function init(ctx) {
     <div id="bulkMsg"></div>
   `;
 document.getElementById("downloadAllStudents").onclick = () => downloadOverall(ctx);
+  const canRegisterStudents = ctx.currentRole() === "Admin" || ctx.state.staff?.canRegister === true;
+  document.getElementById("showStudentForm").classList.toggle("hidden", !canRegisterStudents);
+  document.getElementById("uploadExcelBtn").classList.toggle("hidden", !canRegisterStudents);
   document.getElementById("showStudentForm").onclick = () =>
     document.getElementById("studentFormCard").classList.toggle("hidden");
   document.getElementById("cancelStudent").onclick = () => {
@@ -105,6 +108,7 @@ document.getElementById("downloadAllStudents").onclick = () => downloadOverall(c
   document.getElementById("downloadBatchPdf").onclick = () => downloadBatchPdf(ctx);
 
   document.addEventListener("students:updated", () => render(ctx));
+  document.addEventListener("payments:updated", () => render(ctx));
   render(ctx);
 }
 
@@ -113,6 +117,7 @@ function render(ctx) {
   if (!el) return;
 
   let list = sortStudentsByRegNo(ctx.state.students);
+  const memberships = getMembershipSummaries(list, ctx.state.payments);
 
   // Filter
   if (activeBatchFilter === "All Active") {
@@ -149,8 +154,8 @@ function render(ctx) {
       idx + 1, // dynamic S.No, no gaps
       esc(s.regNo), esc(s.name),formatPhones(s.mobile),
       fmtDate(s.dob), fmtDate(s.joiningDate), esc(s.gender), esc(s.batch), esc(s.remarks),
-      fmtDate(s.currentExpiry),
-      '<span class="tag">' + esc(s.membershipStatus || "Not Started") + '</span>'
+      fmtDate(memberships.get(s.regNo)?.expiry),
+      '<span class="tag">' + esc(memberships.get(s.regNo)?.status || "Not Started") + '</span>'
     ];
     if (isAdmin) {
       cells.push(
@@ -286,12 +291,15 @@ async function handleExcelUpload(ctx, e) {
 
         const rows = [];
     const skipped = [];
+    const existingRegNos = new Set(ctx.state.students.map(s => String(s.regNo || "").trim()));
+    const seenRegNos = new Set();
     for (const r of json) {
       const regNo = String(r["Registration Number"] || "").trim();
       const name = String(r["Student Name"] || "").trim();
       if (!regNo || !name) continue;
 
-      if (await regNoExists(regNo)) { skipped.push(regNo); continue; }
+      if (existingRegNos.has(regNo) || seenRegNos.has(regNo)) { skipped.push(regNo); continue; }
+      seenRegNos.add(regNo);
 
       rows.push({
         regNo,

@@ -7,6 +7,10 @@ let sessions = [];
 
 export function init(ctx) {
   const el = document.getElementById("page-attendance-load");
+  if (ctx.currentRole() !== "Admin" && ctx.state.staff?.canLoadAttendance !== true) {
+    el.innerHTML = '<div class="pagehead"><div><h1>Load Attendance</h1><p class="sub">Create attendance sessions</p></div></div><div class="notice">Your account does not have permission to load attendance.</div>';
+    return;
+  }
   el.innerHTML = `
     <div class="pagehead"><div><h1>Load Attendance</h1><p class="sub">Create attendance sessions</p></div></div>
     <div class="card" style="margin-bottom:18px">
@@ -69,9 +73,13 @@ function render() {
     `<button class="danger del-session-btn" data-id="${esc(s.sessionId)}">Delete</button>`
   ]));
   el.innerHTML = table(headers, html);
-  el.querySelectorAll(".del-session-btn").forEach(b => b.onclick = () => {
+  el.querySelectorAll(".del-session-btn").forEach(b => b.onclick = async () => {
     if (confirm("Delete this session and all its attendance records?")) {
-      deleteAttendanceSession(b.dataset.id);
+      try {
+        await deleteAttendanceSession(b.dataset.id);
+      } catch (err) {
+        alert("Could not delete this session. You may need permission to delete its attendance records. " + err.message);
+      }
     }
   });
 }

@@ -1,12 +1,14 @@
-import { db } from "../../../firebase-config.js";
-import { ref, update } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
-import { addPayment, computeCoverage } from "../../../api.js";
+import { addPayment, computeCoverage, getMembershipSummary } from "../../../api.js";
 import { esc, money, todayISO } from "../../../components/table.js";
 
 let selectedCategory = "";
 
 export function init(ctx) {
   const el = document.getElementById("page-collect-fee");
+  if (ctx.currentRole() !== "Admin" && ctx.state.staff?.canPay !== true) {
+    el.innerHTML = '<div class="pagehead"><div><h1>Collect fee</h1><p class="sub">Record a payment</p></div></div><div class="notice">Your account does not have permission to record payments.</div>';
+    return;
+  }
   el.innerHTML = `
     <div class="pagehead"><div><h1>Collect fee</h1><p class="sub">Record a payment</p></div></div>
     <div class="notice">Choose a student and plan. Amount auto-fills; edit for discount.</div>
@@ -86,7 +88,8 @@ export function init(ctx) {
       const plan = ctx.state.plans.find(p => p.planId === planId);
       if (!plan) throw new Error("Select a plan.");
 
-      const coverage = computeCoverage(paymentDate, plan.durationMonths, ctx.state.payments, regNo, student.currentExpiry);
+      const currentMembership = getMembershipSummary(student, ctx.state.payments);
+      const coverage = computeCoverage(paymentDate, plan.durationMonths, ctx.state.payments, regNo, currentMembership.expiry);
 
       await addPayment({
         paymentDate, regNo, studentName: student.name,
@@ -95,11 +98,6 @@ export function init(ctx) {
         membershipStart: coverage.start, membershipEnd: coverage.end,
         notes
       });
-
-      if (plan.durationMonths > 0) {
-        const status = coverage.end >= todayISO() ? "Active" : "Expired";
-        await update(ref(db, `students/${regNo}`), { currentExpiry: coverage.end, membershipStatus: status });
-      }
 
       document.getElementById("paymentMsg").innerHTML = '<div class="success">Payment recorded: ' + money(amount) + '</div>';
       e.target.reset();
