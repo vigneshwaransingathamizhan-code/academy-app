@@ -415,7 +415,7 @@ export function listenAttendanceRecords(cb) {
 }
 
 /* Save first-time attendance (no remark required) */
-export async function saveAttendance(session, records, markedByName) {
+export async function saveAttendance(session, records, markedByName, canUpdateSession) {
   const updates = {};
   records.forEach(r => {
     updates[`${r.recordId}`] = {
@@ -430,16 +430,18 @@ export async function saveAttendance(session, records, markedByName) {
     };
   });
   await update(ref(db, "attendance_records"), updates);
-  await update(ref(db, `attendance_sessions/${session.sessionId}`), {
-    markedByName,
-    markedAt: Date.now(),
-    status: "Completed",
-    source: "manual"
-  });
+  if (canUpdateSession) {
+    await update(ref(db, `attendance_sessions/${session.sessionId}`), {
+      markedByName,
+      markedAt: Date.now(),
+      status: "Completed",
+      source: "manual"
+    });
+  }
 }
 
 /* Save edited attendance with mandatory remark + audit log */
-export async function editAttendanceWithRemark(session, records, previousRecords, editedByName, remark) {
+export async function editAttendanceWithRemark(session, records, previousRecords, editedByName, remark, canUpdateSession) {
   const updates = {};
   const before = {};
   const after = {};
@@ -480,13 +482,15 @@ export async function editAttendanceWithRemark(session, records, previousRecords
     afterValues: after
   });
 
-  const sessionSnap = await get(ref(db, `attendance_sessions/${session.sessionId}`));
-  const existing = sessionSnap.val() || {};
-  await update(ref(db, `attendance_sessions/${session.sessionId}`), {
-    lastEditedByName: editedByName,
-    lastEditedAt: Date.now(),
-    editCount: Number(existing.editCount || 0) + 1
-  });
+  if (canUpdateSession) {
+    const sessionSnap = await get(ref(db, `attendance_sessions/${session.sessionId}`));
+    const existing = sessionSnap.val() || {};
+    await update(ref(db, `attendance_sessions/${session.sessionId}`), {
+      lastEditedByName: editedByName,
+      lastEditedAt: Date.now(),
+      editCount: Number(existing.editCount || 0) + 1
+    });
+  }
 }
 
 /* Read audit history for a session */

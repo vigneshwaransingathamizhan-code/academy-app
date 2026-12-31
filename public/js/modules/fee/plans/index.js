@@ -2,7 +2,7 @@ import { getAllPlansOnce, savePlan, deletePlan } from "../../../api.js";
 import { table, row, esc, money, BATCHES } from "../../../components/table.js";
 
 export function init(ctx) {
-  const canManagePlans = ctx.currentRole() === "Admin" || ctx.state.staff?.canManageFees === true;
+  const canManagePlans = ctx.currentRole() === "Admin";
   const el = document.getElementById("page-fee-plans");
   el.innerHTML = `
     <div class="pagehead"><div><h1>Fee Plans</h1><p class="sub">Add, edit, or remove fee structure plans</p></div>

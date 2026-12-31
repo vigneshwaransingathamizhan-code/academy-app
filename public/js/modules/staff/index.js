@@ -26,7 +26,6 @@ export function init(ctx) {
           <label><input type="checkbox" name="canPay" checked style="width:auto"> Can enter payments</label>
           <label><input type="checkbox" name="canLoadAttendance" checked style="width:auto"> Can load attendance</label>
           <label><input type="checkbox" name="canMarkAttendance" checked style="width:auto"> Can mark attendance</label>
-          <label><input type="checkbox" name="canManageFees" style="width:auto"> Can manage fee plans</label>
         </div>
         <div class="field full">
           <button class="primary" type="submit">Create account</button>
@@ -64,7 +63,6 @@ export function init(ctx) {
         canPay: f.canPay === "on",
         canLoadAttendance: f.canLoadAttendance === "on",
         canMarkAttendance: f.canMarkAttendance === "on",
-        canManageFees: f.canManageFees === "on",
         active: true,
         email: f.email.trim(),
         createdAt: Date.now()
@@ -137,7 +135,6 @@ async function openStaffEdit(uid) {
           <label><input type="checkbox" name="canPay" ${s.canPay?"checked":""} style="width:auto"> Can enter payments</label>
           <label><input type="checkbox" name="canLoadAttendance" ${s.canLoadAttendance?"checked":""} style="width:auto"> Can load attendance</label>
           <label><input type="checkbox" name="canMarkAttendance" ${s.canMarkAttendance?"checked":""} style="width:auto"> Can mark attendance</label>
-          <label><input type="checkbox" name="canManageFees" ${s.canManageFees?"checked":""} style="width:auto"> Can manage fee plans</label>
         </div>
         <div class="field full"><div id="staffEditMsg"></div>
           <div class="modalactions">
@@ -163,7 +160,6 @@ async function openStaffEdit(uid) {
         canPay: f.canPay === "on",
         canLoadAttendance: f.canLoadAttendance === "on",
         canMarkAttendance: f.canMarkAttendance === "on",
-        canManageFees: f.canManageFees === "on"
       });
       close();
     } catch (err) {

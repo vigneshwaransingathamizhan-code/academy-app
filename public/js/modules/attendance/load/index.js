@@ -1,9 +1,10 @@
 import {
-  listenAttendanceSessions, createAttendanceSession, deleteAttendanceSession
+  listenAttendanceSessions, listenAttendanceRecords, createAttendanceSession, deleteAttendanceSession
 } from "../../../api.js";
 import { table, row, esc, todayISO, ACTIVE_BATCHES } from "../../../components/table.js";
 
 let sessions = [];
+let records = [];
 
 export function init(ctx) {
   const el = document.getElementById("page-attendance-load");
@@ -58,6 +59,10 @@ export function init(ctx) {
     sessions = list;
     render();
   });
+  listenAttendanceRecords(list => {
+    records = list;
+    render();
+  });
 }
 
 function render() {
@@ -67,7 +72,7 @@ function render() {
   const html = sessions.map((s, i) => row([
     i + 1,
     esc(s.date), esc(s.time), esc(s.batch), esc(s.loadedByName || ""),
-    s.status === "Completed"
+    s.status === "Completed" || records.some(r => r.sessionId === s.sessionId)
       ? '<span class="badge-present">Completed</span>'
       : '<span class="tag">Pending</span>',
     `<button class="danger del-session-btn" data-id="${esc(s.sessionId)}">Delete</button>`

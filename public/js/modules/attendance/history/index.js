@@ -44,7 +44,9 @@ function render() {
     const absent = sRecs.filter(r => r.status === "Absent").length;
     const markedBy = s.markedByName
       ? `${esc(s.markedByName)}<br><span class="muted" style="font-size:10px">${new Date(s.markedAt).toLocaleString()}</span>`
-      : '<span class="tag">Pending</span>';
+      : sRecs.length
+        ? '<span class="badge-present">Marked</span>'
+        : '<span class="tag">Pending</span>';
     return row([
       i + 1,
       `${esc(s.date)} ${esc(s.time)}`,

@@ -155,14 +155,14 @@ function renderMarkTable(ctx, session, editing) {
         return;
       }
       try {
-        await editAttendanceWithRemark(session, payload, records.filter(r => r.sessionId === selectedSessionId), ctx.currentUserName(), remark);
+        await editAttendanceWithRemark(session, payload, records.filter(r => r.sessionId === selectedSessionId), ctx.currentUserName(), remark, canUpdateSessionMetadata(ctx));
         msg.innerHTML = '<div class="success">Attendance updated with remark.</div>';
       } catch (err) {
         msg.innerHTML = '<div class="error">' + esc(err.message) + '</div>';
       }
     } else {
       try {
-        await saveAttendance(session, payload, ctx.currentUserName());
+        await saveAttendance(session, payload, ctx.currentUserName(), canUpdateSessionMetadata(ctx));
         msg.innerHTML = '<div class="success">Attendance saved.</div>';
       } catch (err) {
         msg.innerHTML = '<div class="error">' + esc(err.message) + '</div>';
@@ -171,6 +171,10 @@ function renderMarkTable(ctx, session, editing) {
   };
 
   updateCounter();
+}
+
+function canUpdateSessionMetadata(ctx) {
+  return ctx.currentRole() === "Admin" || ctx.state.staff?.canLoadAttendance === true;
 }
 
 function bulkToggle(present) {
