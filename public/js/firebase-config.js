@@ -2,7 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebas
 import { getDatabase } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
 
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: "AIzaSyAqOoNZyBpyLP9IMuCXLEWuEHqCLwieclc",
   authDomain: "singathamizhansilambamacademy1.firebaseapp.com",
   databaseURL: "https://singathamizhansilambamacademy1-default-rtdb.firebaseio.com",

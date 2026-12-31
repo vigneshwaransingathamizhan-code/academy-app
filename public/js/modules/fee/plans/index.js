@@ -1,4 +1,4 @@
-import { getPlansOnce, savePlan, deletePlan } from "../../../api.js";
+import { getAllPlansOnce, savePlan, deletePlan } from "../../../api.js";
 import { table, row, esc, money, BATCHES } from "../../../components/table.js";
 
 export function init(ctx) {
@@ -51,17 +51,19 @@ export function init(ctx) {
       });
       if (oldId && oldId !== newId) await deletePlan(oldId);
       document.getElementById("planFormCard").classList.add("hidden");
-      await loadPlans();
+      await refreshPlans(ctx);
     } catch (err) {
       document.getElementById("planMsg").innerHTML = '<div class="error">' + esc(err.message) + '</div>';
     }
   });
 
-  loadPlans();
+  refreshPlans(ctx);
 }
 
-async function loadPlans() {
-  const plans = await getPlansOnce();
+async function refreshPlans(ctx) {
+  const plans = await getAllPlansOnce();
+  ctx.state.plans = plans.filter(p => p.active !== false);
+  document.dispatchEvent(new CustomEvent("plans:updated"));
   const el = document.getElementById("plansTable");
   const headers = ["Plan ID","Name","Months","Category","Amount","Active","Action"];
   const html = plans.map(p => row([
@@ -75,12 +77,12 @@ async function loadPlans() {
   el.querySelectorAll(".plan-del-btn").forEach(b => b.onclick = async () => {
     if (!confirm("Delete plan " + b.dataset.id + "?")) return;
     await deletePlan(b.dataset.id);
-    await loadPlans();
+    await refreshPlans(ctx);
   });
 }
 
 async function openForm(planId) {
-  const plans = await getPlansOnce();
+  const plans = await getAllPlansOnce();
   const p = plans.find(x => x.planId === planId);
   const f = document.getElementById("planForm");
   f.reset();

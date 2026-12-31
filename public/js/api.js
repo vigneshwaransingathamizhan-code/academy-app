@@ -137,8 +137,11 @@ function generateReceiptNo() {
 
 /* ---------- PLANS ---------- */
 export async function getPlansOnce() {
+  return (await getAllPlansOnce()).filter(p => p.active !== false);
+}
+export async function getAllPlansOnce() {
   const data = (await get(ref(db, "plans"))).val() || {};
-  return Object.entries(data).map(([planId, p]) => ({ planId, ...p })).filter(p => p.active !== false);
+  return Object.entries(data).map(([planId, p]) => ({ planId, ...p }));
 }
 
 /* ---------- COVERAGE + MONTH HELPERS ---------- */

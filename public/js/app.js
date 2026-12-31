@@ -105,23 +105,38 @@ $("loginForm").addEventListener("submit", async e => {
     $("loginError").textContent = "Invalid email or password.";
   }
 });
-$("logoutBtn").onclick = async () => { await logout(); location.reload(); };
+$("logoutBtn").onclick = async () => {
+  localStorage.removeItem("academyAuthSession");
+  $("loginError").textContent = "You have signed out.";
+  await logout();
+};
 
 /* ---------- AUTH GATE ---------- */
 onUserChange(async user => {
   if (!user) {
+    $("authLoading").classList.add("hidden");
+    const sessionWasActive = localStorage.getItem("academyAuthSession") === "active";
+    localStorage.removeItem("academyAuthSession");
     $("loginView").classList.remove("hidden");
     $("appView").classList.add("hidden");
+    if (sessionWasActive) {
+      $("loginError").textContent = "Your sign-in session has ended. Please sign in again.";
+    }
     return;
   }
-     state.user = user;
+  localStorage.setItem("academyAuthSession", "active");
+  state.user = user;
   listenStaffProfile(user.uid, async staff => {
     if (!staff || staff.active === false) {
+      localStorage.removeItem("academyAuthSession");
       await logout();
+      $("authLoading").classList.add("hidden");
+      $("loginView").classList.remove("hidden");
       $("loginError").textContent = "Your account is inactive. Contact the administrator.";
       return;
     }
     state.staff = { uid: user.uid, ...staff };
+    $("authLoading").classList.add("hidden");
     $("loginView").classList.add("hidden");
     $("appView").classList.remove("hidden");
     $("userLabel").textContent = `${staff.name || user.email} · ${staff.role || "Coach"}`;

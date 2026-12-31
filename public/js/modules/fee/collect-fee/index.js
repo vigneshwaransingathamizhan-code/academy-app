@@ -3,6 +3,8 @@ import { ref, update } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-
 import { addPayment, computeCoverage } from "../../../api.js";
 import { esc, money, todayISO } from "../../../components/table.js";
 
+let selectedCategory = "";
+
 export function init(ctx) {
   const el = document.getElementById("page-collect-fee");
   el.innerHTML = `
@@ -51,11 +53,12 @@ export function init(ctx) {
     box.querySelectorAll("button").forEach(b => {
       b.onclick = () => {
         const s = ctx.state.students.find(x => x.regNo === b.dataset.reg);
+        selectedCategory = s.category || "";
         document.getElementById("payRegNo").value = s.regNo;
         document.getElementById("payStudentName").value = s.name;
         document.getElementById("paymentStudentSearch").value = s.regNo + " · " + s.name;
         box.classList.add("hidden");
-        populatePlans(ctx, s.category);
+        populatePlans(ctx, selectedCategory);
       };
     });
   });
@@ -108,7 +111,8 @@ export function init(ctx) {
     }
   });
 
-  document.addEventListener("app:ready", () => populatePlans(ctx));
+  document.addEventListener("app:ready", () => populatePlans(ctx, selectedCategory));
+  document.addEventListener("plans:updated", () => populatePlans(ctx, selectedCategory));
 }
 
 function populatePlans(ctx, category) {

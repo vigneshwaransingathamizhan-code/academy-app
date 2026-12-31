@@ -1,9 +1,10 @@
-import { db, auth } from "../../firebase-config.js";
+import { db, firebaseConfig } from "../../firebase-config.js";
 import { ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
+import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
 import {
-  createUserWithEmailAndPassword, signOut
+  createUserWithEmailAndPassword, deleteUser, getAuth
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
-import { listStaff, updateStaff, deleteStaff } from "../../api.js";
+import { listStaff, updateStaff } from "../../api.js";
 import { table, row, esc } from "../../components/table.js";
 
 export function init(ctx) {
@@ -19,7 +20,7 @@ export function init(ctx) {
         <div class="field"><label>EMAIL *</label><input name="email" type="email" required></div>
         <div class="field"><label>DISPLAY NAME *</label><input name="name" required></div>
         <div class="field"><label>ROLE</label><select name="role"><option>Coach</option><option>Admin</option></select></div>
-        <div class="field"><label>PASSWORD * (min 10)</label><input name="password" type="password" minlength="10" required></div>
+        <div class="field"><label>PASSWORD * (min 10)</label><input name="password" type="password" autocomplete="new-password" minlength="10" required></div>
         <div class="field full">
           <label><input type="checkbox" name="canRegister" checked style="width:auto"> Can register students</label>
           <label><input type="checkbox" name="canPay" checked style="width:auto"> Can enter payments</label>
@@ -44,15 +45,21 @@ export function init(ctx) {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target).entries());
     const msg = document.getElementById("staffMsg");
+    const submitButton = e.target.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
     msg.innerHTML = "";
+    let secondaryApp;
+    let createdUser = null;
     try {
-      const cred = await createUserWithEmailAndPassword(auth, f.email.trim(), f.password);
-      const newUid = cred.user.uid;
+      secondaryApp = initializeApp(firebaseConfig, `staff-creation-${crypto.randomUUID()}`);
+      const secondaryAuth = getAuth(secondaryApp);
+      const cred = await createUserWithEmailAndPassword(secondaryAuth, f.email.trim(), f.password);
+      createdUser = cred.user;
 
-      await set(ref(db, `staff/${newUid}`), {
+      await set(ref(db, `staff/${createdUser.uid}`), {
         username: f.email.trim(),
         name: f.name,
-        role: f.role === "Admin" ? "Coach" : f.role,
+        role: f.role,
         canRegister: f.canRegister === "on",
         canPay: f.canPay === "on",
         canLoadAttendance: f.canLoadAttendance === "on",
@@ -63,11 +70,18 @@ export function init(ctx) {
         createdAt: Date.now()
       });
 
-      await signOut(auth);
-      msg.innerHTML = '<div class="success">Account created as Coach. Sign in again as Admin, then Edit the row to promote to Admin if needed.</div>';
-      setTimeout(() => location.reload(), 2500);
+      msg.innerHTML = '<div class="success">Staff account created.</div>';
+      e.target.reset();
     } catch (err) {
+      if (createdUser) {
+        try { await deleteUser(createdUser); } catch (cleanupError) {
+          console.error("Could not remove the partially created auth account", cleanupError);
+        }
+      }
       msg.innerHTML = '<div class="error">' + esc(err.message) + '</div>';
+    } finally {
+      if (secondaryApp) await deleteApp(secondaryApp);
+      submitButton.disabled = false;
     }
   });
 
@@ -92,8 +106,9 @@ function loadStaffRealtime() {
     );
     el.querySelectorAll(".staff-edit-btn").forEach(b => b.onclick = () => openStaffEdit(b.dataset.uid));
     el.querySelectorAll(".staff-del-btn").forEach(b => b.onclick = async () => {
-      if (!confirm("Delete this staff account?")) return;
-      await deleteStaff(b.dataset.uid);
+      const target = staff.find(item => item.uid === b.dataset.uid);
+      if (!target) return;
+      alert(`To delete this staff account and free its email, run this in the project folder:\n\nnpm run staff:delete -- ${target.email || target.username}`);
     });
   });
 }

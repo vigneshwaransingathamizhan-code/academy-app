@@ -1,7 +1,9 @@
-const admin = require("firebase-admin");
-admin.initializeApp({
-  credential: admin.credential.cert(require("./serviceAccountKey.json")),
-  databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com"
+const { initializeApp, cert } = require("firebase-admin/app");
+const { getDatabase } = require("firebase-admin/database");
+
+initializeApp({
+  credential: cert(require("./serviceAccountKey.json")),
+  databaseURL: "https://singathamizhansilambamacademy1-default-rtdb.firebaseio.com"
 });
 
 const plans = {
@@ -17,7 +19,10 @@ const plans = {
   "AD-JOIN":  { name: "Adult Joining Fee", durationMonths: 0, category: "Adult", amount: 1300, active: true }
 };
 
-admin.database().ref("plans").set(plans).then(() => {
+getDatabase().ref("plans").set(plans).then(() => {
   console.log("Plans seeded.");
   process.exit(0);
+}).catch(err => {
+  console.error("Seed plans failed:", err.message);
+  process.exit(1);
 });

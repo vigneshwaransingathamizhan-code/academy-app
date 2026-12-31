@@ -244,14 +244,17 @@ function openEdit(ctx, regNo) {
   document.getElementById("studentEditForm").addEventListener("submit", async e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.target).entries());
-          const regNo = data.regNo.trim();
-      if (await regNoExists(regNo)) {
-        document.getElementById("studentMsg").innerHTML = '<div class="error">Registration number already exists.</div>';
+    const regNo = data.regNo.trim();
+    try {
+      // The current registration number belongs to this student, so only
+      // reject an existing key when the student is being moved to a new one.
+      if (regNo !== s.regNo && await regNoExists(regNo)) {
+        document.getElementById("studentEditMsg").innerHTML =
+          '<div class="error">Registration number already exists.</div>';
         return;
       }
-    try {
       const { updateStudent } = await import("../../api.js");
-      await updateStudent(regNo, data.regNo.trim(), data);
+      await updateStudent(s.regNo, regNo, data);
       close();
     } catch (err) {
       document.getElementById("studentEditMsg").innerHTML = '<div class="error">' + esc(err.message) + '</div>';
