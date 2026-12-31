@@ -198,19 +198,21 @@ function openDeleteStaff(target) {
       confirmButton.innerHTML = '<span class="staff-delete-submit-icon">⌫</span> Delete account';
       confirmButton.disabled = input.value.trim().toLowerCase() !== email.toLowerCase();
       status.className = "staff-delete-status is-error";
-      status.textContent = staffDeletionErrorMessage(err);
+      status.textContent = staffDeletionErrorMessage(err, email);
     }
   };
 }
 
-function staffDeletionErrorMessage(error) {
+function staffDeletionErrorMessage(error, email) {
   const code = String(error?.code || "").replace(/^functions\//, "");
   if (code === "internal") {
     return error.message && error.message !== "internal"
       ? error.message
       : "The server could not delete this account. Check that the staff deletion function is deployed and has Firebase Authentication Admin permission.";
   }
-  if (code === "not-found") return "The deletion function is not deployed yet. Wait for the GitHub Functions deployment to finish, then try again.";
+  if (code === "not-found") {
+    return `In-site deletion needs Firebase Blaze, and this project is not on that plan. To delete now, run: npm run staff:delete -- ${email}`;
+  }
   if (code === "unavailable" || code === "deadline-exceeded") return "Firebase is temporarily unavailable. Try again in a moment.";
   return error?.message || "The account could not be deleted. Please try again.";
 }
