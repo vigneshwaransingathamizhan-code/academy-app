@@ -117,6 +117,17 @@ export async function getStudentAudit(regNo) {
     .sort((a, b) => Number(b.changedAt || 0) - Number(a.changedAt || 0));
 }
 
+export async function getAllStudentAudit() {
+  const data = (await get(ref(db, "student_audit"))).val() || {};
+  const unique = new Map();
+  Object.entries(data).forEach(([regNo, records]) => {
+    Object.entries(records || {}).forEach(([auditId, item]) => {
+      if (!unique.has(auditId)) unique.set(auditId, { auditId, regNo, ...item });
+    });
+  });
+  return [...unique.values()].sort((a, b) => Number(b.changedAt || 0) - Number(a.changedAt || 0));
+}
+
 function validateStudentKey(regNo) {
   const key = String(regNo || "").trim();
   if (!key) throw new Error("Registration number is required.");

@@ -5,6 +5,7 @@ import { renderSidebar, markActive } from "./components/sidebar.js";
 import * as FeeRegister from "./modules/fee/fee-register/index.js";
 import * as Dashboard from "./modules/dashboard/index.js";
 import * as Students from "./modules/students/index.js";
+import * as StudentHistory from "./modules/students/history/index.js";
 import * as CollectFee from "./modules/fee/collect-fee/index.js";
 import * as PaymentHistory from "./modules/fee/payment-history/index.js";
 import * as AnnualTracker from "./modules/fee/annual-tracker/index.js";
@@ -24,6 +25,7 @@ import * as FeePlans from "./modules/fee/plans/index.js";
 export const MODULES = [
   { id: "dashboard", label: "Dashboard", icon: "▦", page: Dashboard },
   { id: "students",  label: "Students",  icon: "♙", page: Students },
+  { id: "student-history", label: "Student History", icon: "H", adminOnly: true, page: StudentHistory },
   { id: "attendance", label: "Attendance", icon: "✓", children: [
       { id: "attendance-load",    label: "Load Attendance",    icon: "＋", page: AttendanceLoad },
       { id: "attendance-mark",    label: "Mark Attendance",    icon: "✓", page: AttendanceMark },
@@ -152,7 +154,7 @@ onUserChange(async user => {
 
       renderSidebar($("sidebar"), MODULES, showPage);
       if (staff.role !== "Admin") {
-        $("sidebar").querySelectorAll('[data-page="staff"]').forEach(el => el.classList.add("hidden"));
+        $("sidebar").querySelectorAll('[data-page="staff"],[data-page="student-history"]').forEach(el => el.classList.add("hidden"));
       }
 
       let studentsLoaded = false, paymentsLoaded = false;

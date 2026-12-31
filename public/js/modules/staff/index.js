@@ -51,21 +51,28 @@ export function init(ctx) {
     let secondaryApp;
     let createdUser = null;
     try {
+      const email = f.email.trim().toLowerCase();
+      const existingProfile = (await listStaff()).find(item =>
+        String(item.email || item.username || "").trim().toLowerCase() === email
+      );
+      if (existingProfile) {
+        throw new Error("A staff profile with this email still exists in Realtime Database. Remove that profile and its matching Firebase Authentication user before creating it again.");
+      }
       secondaryApp = initializeApp(firebaseConfig, `staff-creation-${crypto.randomUUID()}`);
       const secondaryAuth = getAuth(secondaryApp);
-      const cred = await createUserWithEmailAndPassword(secondaryAuth, f.email.trim(), f.password);
+      const cred = await createUserWithEmailAndPassword(secondaryAuth, email, f.password);
       createdUser = cred.user;
 
       await set(ref(db, `staff/${createdUser.uid}`), {
-        username: f.email.trim(),
-        name: f.name,
+        username: email,
+        name: f.name.trim(),
         role: f.role,
         canRegister: f.canRegister === "on",
         canPay: f.canPay === "on",
         canLoadAttendance: f.canLoadAttendance === "on",
         canMarkAttendance: f.canMarkAttendance === "on",
         active: true,
-        email: f.email.trim(),
+        email,
         createdAt: Date.now()
       });
 
@@ -77,7 +84,7 @@ export function init(ctx) {
           console.error("Could not remove the partially created auth account", cleanupError);
         }
       }
-      msg.innerHTML = '<div class="error">' + esc(err.message) + '</div>';
+      msg.innerHTML = '<div class="error staff-form-error">' + esc(staffCreationErrorMessage(err)) + '</div>';
     } finally {
       if (secondaryApp) await deleteApp(secondaryApp);
       submitButton.disabled = false;
@@ -85,6 +92,17 @@ export function init(ctx) {
   });
 
   loadStaffRealtime(ctx);
+}
+
+function staffCreationErrorMessage(error) {
+  const code = String(error?.code || "").replace(/^auth\//, "");
+  if (code === "email-already-in-use") {
+    return "Firebase Authentication still has a user with this email. Deleting only the staff profile in Realtime Database does not release the email. Check Firebase Console → Authentication → Users for project singathamizhansilambamacademy1. If it is already absent there, make sure the console is on this same project and reload the app.";
+  }
+  if (code === "invalid-email") return "Enter a valid email address.";
+  if (code === "weak-password") return "Use a password with at least 10 characters.";
+  if (code === "network-request-failed") return "Firebase could not be reached. Check the connection and try again.";
+  return error?.message || "The staff account could not be created.";
 }
 
 function loadStaffRealtime(ctx) {
