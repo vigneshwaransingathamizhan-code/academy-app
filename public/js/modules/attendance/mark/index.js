@@ -104,10 +104,16 @@ function renderMarkTable(ctx, session, editing) {
       <td>${esc(r.regNo)}</td>
       <td>${esc(r.studentName)}</td>
       <td>
-        <label class="switch">
-          <input type="checkbox" data-reg="${esc(r.regNo)}" ${r.status === "Present" ? "checked" : ""}>
-          <span class="slider"></span>
-        </label>
+        <div class="attendance-choice" role="radiogroup" aria-label="Attendance for ${esc(r.studentName)}">
+          <label class="attendance-choice-option attendance-choice-present">
+            <input type="radio" name="attendance-${esc(r.regNo)}" value="Present" data-reg="${esc(r.regNo)}" ${r.status === "Present" ? "checked" : ""}>
+            <span class="attendance-radio-mark" aria-hidden="true"></span><span>Present</span>
+          </label>
+          <label class="attendance-choice-option attendance-choice-absent">
+            <input type="radio" name="attendance-${esc(r.regNo)}" value="Absent" data-reg="${esc(r.regNo)}" ${r.status === "Absent" ? "checked" : ""}>
+            <span class="attendance-radio-mark" aria-hidden="true"></span><span>Absent</span>
+          </label>
+        </div>
       </td>
     </tr>`).join("");
 
@@ -123,10 +129,10 @@ function renderMarkTable(ctx, session, editing) {
       <button class="primary" id="saveMarkBtn">${editing ? "Save Changes" : "Save Attendance"}</button>
     </div>`;
 
-  el.querySelectorAll("input[type=checkbox]").forEach(cb => {
+  el.querySelectorAll("input[type=radio][data-reg]").forEach(cb => {
     cb.onchange = () => {
       const rec = roster.find(r => r.regNo === cb.dataset.reg);
-      if (rec) rec.status = cb.checked ? "Present" : "Absent";
+      if (rec && cb.checked) rec.status = cb.value;
       updateCounter();
     };
   });
@@ -178,8 +184,11 @@ function canUpdateSessionMetadata(ctx) {
 }
 
 function bulkToggle(present) {
-  roster.forEach(r => r.status = present ? "Present" : "Absent");
-  document.querySelectorAll("#markTable input[type=checkbox]").forEach(cb => cb.checked = present);
+  const status = present ? "Present" : "Absent";
+  roster.forEach(r => r.status = status);
+  document.querySelectorAll('#markTable input[type="radio"][data-reg]').forEach(input => {
+    input.checked = input.value === status;
+  });
   updateCounter();
 }
 

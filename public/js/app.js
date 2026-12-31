@@ -24,8 +24,10 @@ import * as FeePlans from "./modules/fee/plans/index.js";
 //   4. Add <section id="page-<id>" class="page hidden"></section> in index.html
 export const MODULES = [
   { id: "dashboard", label: "Dashboard", icon: "▦", page: Dashboard },
-  { id: "students",  label: "Students",  icon: "♙", page: Students },
-  { id: "student-history", label: "Student History", icon: "H", adminOnly: true, page: StudentHistory },
+  { id: "student-management", label: "Students", icon: "♙", children: [
+      { id: "students", label: "Student Records", icon: "▤", page: Students },
+      { id: "student-history", label: "Student History", icon: "H", adminOnly: true, page: StudentHistory }
+  ]},
   { id: "attendance", label: "Attendance", icon: "✓", children: [
       { id: "attendance-load",    label: "Load Attendance",    icon: "＋", page: AttendanceLoad },
       { id: "attendance-mark",    label: "Mark Attendance",    icon: "✓", page: AttendanceMark },

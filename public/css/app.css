@@ -432,3 +432,23 @@ tbody tr:last-child td { border-bottom:0; }
   .history-filter-controls select,.history-filter-controls button { width:100%; flex-basis:100%; }
   .history-access-badge { font-size:9px; }
 }
+
+/* Attendance radio controls */
+.attendance-choice { display:inline-flex; align-items:center; gap:4px; padding:4px; border:1px solid #e2eaf1; border-radius:15px; background:#f4f7fa; }
+.attendance-choice-option { position:relative; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-width:112px; min-height:46px; padding:9px 13px; border:1px solid transparent; border-radius:11px; color:#62788b; font-size:12px; font-weight:800; cursor:pointer; user-select:none; transition:background .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease; }
+.attendance-choice-option>input[type="radio"] { position:absolute; width:1px!important; height:1px!important; min-height:1px; margin:0; padding:0; opacity:0; clip-path:inset(50%); overflow:hidden; }
+.attendance-radio-mark { position:relative; display:inline-grid; width:20px; height:20px; flex:0 0 20px; place-items:center; border:2px solid #aab9c6; border-radius:50%; background:#fff; transition:border-color .16s ease,box-shadow .16s ease,background .16s ease; }
+.attendance-radio-mark::after { width:8px; height:8px; border-radius:50%; background:#fff; content:""; transform:scale(0); transition:transform .14s ease; }
+.attendance-choice-option:has(input:checked) { box-shadow:0 3px 9px rgba(16,42,67,.09); }
+.attendance-choice-present:has(input:checked) { border-color:#bfe5d3; background:linear-gradient(180deg,#f1fbf5,#e3f6eb); color:#126f49; }
+.attendance-choice-present:has(input:checked) .attendance-radio-mark { border-color:#16845b; background:#16845b; }
+.attendance-choice-absent:has(input:checked) { border-color:#f0ceca; background:linear-gradient(180deg,#fff7f6,#fdecea); color:#a63229; }
+.attendance-choice-absent:has(input:checked) .attendance-radio-mark { border-color:#c0392b; background:#c0392b; }
+.attendance-choice-option input:checked+.attendance-radio-mark::after { transform:scale(1); }
+.attendance-choice-option input:focus-visible+.attendance-radio-mark { outline:3px solid rgba(23,105,170,.28); outline-offset:3px; }
+.attendance-choice-option:hover { border-color:#d7e3ec; }
+#markTable td:last-child { min-width:250px; }
+@media(max-width:560px) {
+  .attendance-choice-option { min-width:100px; min-height:48px; padding-inline:11px; }
+  .attendance-radio-mark { width:22px; height:22px; flex-basis:22px; }
+}
