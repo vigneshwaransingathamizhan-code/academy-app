@@ -25,9 +25,9 @@ export async function getStudentsOnce() {
   const data = (await get(ref(db, "students"))).val() || {};
   return Object.entries(data).map(([regNo, s]) => ({ regNo, ...s }));
 }
-export async function addStudent(regNo, data) {
+export async function addStudent(regNo, data, actor = {}) {
   const key = validateStudentKey(regNo);
-  const result = await runTransaction(ref(db, `students/${key}`), current => current === null ? ({
+  const student = {
     serialNumber: data.serialNumber || "",
     name: data.name,
     category: data.category,
@@ -42,21 +42,33 @@ export async function addStudent(regNo, data) {
     currentExpiry: "",
     membershipStatus: "Not Started",
     createdAt: Date.now()
-  }) : undefined);
+  };
+  const result = await runTransaction(ref(db, `students/${key}`), current => current === null ? student : undefined);
   if (!result.committed) throw new Error("Registration number already exists.");
+  try {
+    await writeStudentAudit(key, "ADD", null, student, actor);
+    return { auditSaved: true };
+  } catch (error) {
+    return { auditSaved: false, auditError: error.message };
+  }
 }
-export async function updateStudent(oldRegNo, newRegNo, data) {
+export async function updateStudent(oldRegNo, newRegNo, data, actor = {}) {
   const newKey = validateStudentKey(newRegNo);
   if (oldRegNo !== newRegNo) {
     const existing = (await get(ref(db, `students/${oldRegNo}`))).val();
     if (!existing) throw new Error("Student not found.");
-    const result = await runTransaction(ref(db, `students/${newKey}`), current => current === null
-      ? ({ ...existing, ...data, updatedAt: Date.now() })
-      : undefined);
+    const after = { ...existing, ...data, regNo: newKey, updatedAt: Date.now() };
+    const result = await runTransaction(ref(db, `students/${newKey}`), current => current === null ? after : undefined);
     if (!result.committed) throw new Error("Registration number already exists.");
     try {
       const payments = (await get(ref(db, "payments"))).val() || {};
-      const updates = { [`students/${oldRegNo}`]: null };
+      const auditId = push(ref(db, `student_audit/${newKey}`)).key;
+      const audit = createStudentAudit("EDIT", newKey, existing, after, actor, { previousRegNo: oldRegNo });
+      const updates = {
+        [`students/${oldRegNo}`]: null,
+        [`student_audit/${oldRegNo}/${auditId}`]: audit,
+        [`student_audit/${newKey}/${auditId}`]: audit
+      };
       Object.entries(payments).forEach(([txnId, p]) => {
         if (p.regNo === oldRegNo) updates[`payments/${txnId}/regNo`] = newKey;
       });
@@ -66,8 +78,43 @@ export async function updateStudent(oldRegNo, newRegNo, data) {
       throw err;
     }
   } else {
-    await update(ref(db, `students/${newKey}`), { ...data, updatedAt: Date.now() });
+    const studentRef = ref(db, `students/${newKey}`);
+    const snapshot = await get(studentRef);
+    const before = snapshot.val();
+    if (!before) throw new Error("Student not found.");
+    const after = { ...before, ...data, regNo: newKey, updatedAt: Date.now() };
+    const auditRef = push(ref(db, `student_audit/${newKey}`));
+    await update(ref(db), {
+      [`students/${newKey}`]: after,
+      [`student_audit/${newKey}/${auditRef.key}`]: createStudentAudit("EDIT", newKey, before, after, actor)
+    });
   }
+}
+
+function createStudentAudit(action, regNo, beforeValues, afterValues, actor = {}, extra = {}) {
+  return {
+    action,
+    regNo,
+    actorUid: String(actor.uid || ""),
+    actorName: String(actor.name || "Staff"),
+    changedAt: Date.now(),
+    beforeValues: beforeValues || null,
+    afterValues: afterValues || null,
+    ...extra
+  };
+}
+
+async function writeStudentAudit(regNo, action, beforeValues, afterValues, actor) {
+  const auditRef = push(ref(db, `student_audit/${regNo}`));
+  await set(auditRef, createStudentAudit(action, regNo, beforeValues, afterValues, actor));
+}
+
+export async function getStudentAudit(regNo) {
+  const key = validateStudentKey(regNo);
+  const data = (await get(ref(db, `student_audit/${key}`))).val() || {};
+  return Object.entries(data)
+    .map(([auditId, item]) => ({ auditId, ...item }))
+    .sort((a, b) => Number(b.changedAt || 0) - Number(a.changedAt || 0));
 }
 
 function validateStudentKey(regNo) {
@@ -333,11 +380,20 @@ export function sortStudentsByRegNo(list) {
   );
 }
 
-export async function deleteStudent(regNo) {
-  await remove(ref(db, `students/${regNo}`));
+export async function deleteStudent(regNo, actor = {}) {
+  const key = validateStudentKey(regNo);
+  const studentRef = ref(db, `students/${key}`);
+  const snapshot = await get(studentRef);
+  const before = snapshot.val();
+  if (!before) throw new Error("Student not found.");
+  const auditRef = push(ref(db, `student_audit/${key}`));
+  await update(ref(db), {
+    [`students/${key}`]: null,
+    [`student_audit/${key}/${auditRef.key}`]: createStudentAudit("DELETE", key, before, null, actor)
+  });
 }
 
-export async function bulkAddStudents(rows) {
+export async function bulkAddStudents(rows, actor = {}) {
   const updates = {};
   rows.forEach(r => {
     const regNo = String(r.regNo || "").trim();
@@ -368,8 +424,19 @@ export async function bulkAddStudents(rows) {
       return { ...existing, ...updates };
     });
     if (!result.committed) throw new Error("One or more registration numbers already exist. Refresh the student list and upload again.");
+    const auditUpdates = {};
+    for (const [regNo, student] of Object.entries(updates)) {
+      const auditId = push(ref(db, `student_audit/${regNo}`)).key;
+      auditUpdates[`student_audit/${regNo}/${auditId}`] = createStudentAudit("ADD", regNo, null, student, actor);
+    }
+    try {
+      await update(ref(db), auditUpdates);
+      return { count: Object.keys(updates).length, auditSaved: true };
+    } catch (error) {
+      return { count: Object.keys(updates).length, auditSaved: false, auditError: error.message };
+    }
   }
-  return Object.keys(updates).length;
+  return { count: 0, auditSaved: true };
 }
 
 /* ---------- ATTENDANCE SESSIONS ---------- */

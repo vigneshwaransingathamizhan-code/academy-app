@@ -12,6 +12,14 @@
       ".read": "auth != null",
       ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || root.child('staff').child(auth.uid).child('canRegister').val() === true)"
     },
+    "student_audit": {
+      ".read": "auth != null && root.child('staff').child(auth.uid).child('role').val() === 'Admin'",
+      "$regNo": {
+        "$auditId": {
+          ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || (root.child('staff').child(auth.uid).child('canRegister').val() === true && !data.exists() && newData.exists() && newData.child('actorUid').val() === auth.uid))"
+        }
+      }
+    },
     "payments": {
       ".read": "auth != null",
       ".write": "auth != null && (root.child('staff').child(auth.uid).child('role').val() === 'Admin' || root.child('staff').child(auth.uid).child('canPay').val() === true)"

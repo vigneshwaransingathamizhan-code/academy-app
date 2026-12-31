@@ -1,7 +1,6 @@
-import { db } from "../../firebase-config.js";
-import { ref, get, update, remove } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
 import {
-  addStudent, bulkAddStudents, sortStudentsByRegNo,
+  addStudent, updateStudent, deleteStudent, getStudentAudit,
+  bulkAddStudents, sortStudentsByRegNo,
   normalizeBatch, parseExcelDate, regNoExists, getMembershipSummaries
 } from "../../api.js";
 import {
@@ -77,10 +76,12 @@ document.getElementById("downloadAllStudents").onclick = () => downloadOverall(c
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.target).entries());
     try {
-      await addStudent(data.regNo.trim(), data);
+      const result = await addStudent(data.regNo.trim(), data, studentActor(ctx));
       e.target.reset();
       document.getElementById("studentFormCard").classList.add("hidden");
-      document.getElementById("studentMsg").innerHTML = '<div class="success">Student registered.</div>';
+      document.getElementById("studentMsg").innerHTML = result.auditSaved
+        ? '<div class="success">Student registered and activity recorded.</div>'
+        : '<div class="notice">Student registered, but activity history could not be saved. Contact an administrator before making another change.</div>';
     } catch (err) {
       document.getElementById("studentMsg").innerHTML = '<div class="error">' + esc(err.message) + '</div>';
     }
@@ -159,7 +160,8 @@ function render(ctx) {
     ];
     if (isAdmin) {
       cells.push(
-        `<button class="secondary student-edit-btn" data-reg="${esc(s.regNo)}">Edit</button>
+        `<button class="secondary student-history-btn" data-reg="${esc(s.regNo)}">History</button>
+         <button class="secondary student-edit-btn" data-reg="${esc(s.regNo)}">Edit</button>
          <button class="danger student-del-btn" data-reg="${esc(s.regNo)}">Delete</button>`
       );
     }
@@ -169,6 +171,11 @@ function render(ctx) {
   el.innerHTML = table(headers, rows);
   el.querySelectorAll(".student-edit-btn").forEach(b => b.onclick = () => openEdit(ctx, b.dataset.reg));
   el.querySelectorAll(".student-del-btn").forEach(b => b.onclick = () => confirmDelete(ctx, b.dataset.reg));
+  el.querySelectorAll(".student-history-btn").forEach(b => b.onclick = () => openStudentHistory(ctx, b.dataset.reg));
+}
+
+function studentActor(ctx) {
+  return { uid: ctx.state.user?.uid || "", name: ctx.currentUserName() || "Staff" };
 }
 
 /* ---------- DELETE ---------- */
@@ -195,9 +202,22 @@ function confirmDelete(ctx, regNo) {
   document.getElementById("cancelDel").onclick = close;
   document.getElementById("confirmDel").onclick = async () => {
     try {
-      await remove(ref(db, `students/${regNo}`));
+      const button = document.getElementById("confirmDel");
+      button.disabled = true;
+      button.textContent = "Deleting…";
+      await deleteStudent(regNo, studentActor(ctx));
       close();
-    } catch (err) { alert(err.message); }
+    } catch (err) {
+      const button = document.getElementById("confirmDel");
+      if (button) { button.disabled = false; button.textContent = "Delete Permanently"; }
+      let message = modal.querySelector(".student-delete-error");
+      if (!message) {
+        message = document.createElement("div");
+        message.className = "error student-delete-error";
+        modal.querySelector(".modal").append(message);
+      }
+      message.textContent = err.message;
+    }
   };
 }
 
@@ -258,13 +278,69 @@ function openEdit(ctx, regNo) {
           '<div class="error">Registration number already exists.</div>';
         return;
       }
-      const { updateStudent } = await import("../../api.js");
-      await updateStudent(s.regNo, regNo, data);
+      await updateStudent(s.regNo, regNo, data, studentActor(ctx));
       close();
     } catch (err) {
       document.getElementById("studentEditMsg").innerHTML = '<div class="error">' + esc(err.message) + '</div>';
     }
   });
+}
+
+const HISTORY_FIELDS = [
+  ["regNo", "Registration number"], ["serialNumber", "Serial number"], ["name", "Name"],
+  ["category", "Category"], ["batch", "Batch"], ["mobile", "Mobile"],
+  ["whatsapp", "WhatsApp"], ["additionalPhones", "Additional phones"], ["dob", "Date of birth"],
+  ["gender", "Gender"], ["joiningDate", "Joining date"], ["remarks", "Remarks"],
+  ["currentExpiry", "Coverage until"], ["membershipStatus", "Membership status"]
+];
+
+async function openStudentHistory(ctx, regNo) {
+  const modal = document.createElement("div");
+  modal.className = "modalback student-history-backdrop";
+  modal.innerHTML = `<section class="modal student-history-modal" role="dialog" aria-modal="true" aria-labelledby="studentHistoryTitle">
+    <header class="modalhead"><div><span class="student-history-kicker">STUDENT RECORD</span><h2 id="studentHistoryTitle">Activity history</h2><p class="muted">${esc(regNo)}</p></div><button class="modalclose" type="button" aria-label="Close">×</button></header>
+    <div class="student-history-content" aria-live="polite"><div class="student-history-loading"><span class="student-history-spinner"></span> Loading activity…</div></div>
+  </section>`;
+  document.getElementById("modalRoot").appendChild(modal);
+  const close = () => modal.remove();
+  modal.querySelector(".modalclose").onclick = close;
+  modal.addEventListener("click", e => { if (e.target === modal) close(); });
+  document.addEventListener("keydown", function onKey(e) {
+    if (e.key === "Escape" && modal.isConnected) { close(); document.removeEventListener("keydown", onKey); }
+    if (!modal.isConnected) document.removeEventListener("keydown", onKey);
+  });
+  try {
+    const events = await getStudentAudit(regNo);
+    const content = modal.querySelector(".student-history-content");
+    if (!events.length) {
+      content.innerHTML = '<div class="empty">No activity has been recorded for this student yet.</div>';
+      return;
+    }
+    content.innerHTML = `<ol class="student-history-list">${events.map(renderStudentAudit).join("")}</ol>`;
+  } catch (error) {
+    modal.querySelector(".student-history-content").innerHTML = `<div class="notice student-history-error">Could not load activity history: ${esc(error.message)}</div>`;
+  }
+}
+
+function renderStudentAudit(event) {
+  const action = String(event.action || "UPDATE").toUpperCase();
+  const labels = { ADD: "Student added", EDIT: "Student record edited", DELETE: "Student deleted" };
+  const date = event.changedAt ? new Date(Number(event.changedAt)).toLocaleString() : "Unknown time";
+  const details = HISTORY_FIELDS.map(([key, label]) => {
+    const before = event.beforeValues?.[key];
+    const after = event.afterValues?.[key];
+    if (action === "EDIT" && String(before ?? "") === String(after ?? "")) return "";
+    const value = v => (v === null || v === undefined || v === "") ? "—" : String(v);
+    if (action === "ADD") return `<div class="student-history-change"><span>${label}</span><strong>${esc(value(after))}</strong></div>`;
+    if (action === "DELETE") return `<div class="student-history-change"><span>${label}</span><strong>${esc(value(before))}</strong></div>`;
+    return `<div class="student-history-change"><span>${label}</span><strong>${esc(value(before))}<i aria-hidden="true"> → </i>${esc(value(after))}</strong></div>`;
+  }).filter(Boolean).join("");
+  const kind = action.toLowerCase();
+  return `<li class="student-history-item student-history-${esc(kind)}"><span class="student-history-dot" aria-hidden="true"></span><article>
+    <div class="student-history-eventhead"><div><span class="student-history-action">${esc(labels[action] || action)}</span><span class="student-history-actor">by ${esc(event.actorName || "Staff")}</span></div><time>${esc(date)}</time></div>
+    ${event.previousRegNo ? `<p class="student-history-renamed">Previous registration number: ${esc(event.previousRegNo)}</p>` : ""}
+    <div class="student-history-changes">${details || '<p class="muted">No student field changes recorded.</p>'}</div>
+  </article></li>`;
 }
 
 /* ---------- EXCEL UPLOAD (SheetJS) ---------- */
@@ -313,8 +389,8 @@ async function handleExcelUpload(ctx, e) {
       });
     }
     if (!rows.length) throw new Error("No new valid rows found (or all duplicates).");
-    const count = await bulkAddStudents(rows);
-        msg.innerHTML = `<div class="success">Uploaded ${count} students.${skipped.length ? ` Skipped duplicates: ${skipped.length}` : ""}</div>`;
+    const result = await bulkAddStudents(rows, studentActor(ctx));
+    msg.innerHTML = `<div class="${result.auditSaved ? "success" : "notice"}">Uploaded ${result.count} students.${result.auditSaved ? " Activity recorded." : " Activity history could not be saved; contact an administrator."}${skipped.length ? ` Skipped duplicates: ${skipped.length}` : ""}</div>`;
   } catch (err) {
     msg.innerHTML = `<div class="error">${esc(err.message)}</div>`;
   } finally {
