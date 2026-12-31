@@ -1,0 +1,29 @@
+name: Deploy staff deletion function
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: Deploy the staff deletion Cloud Function to Firebase
+        required: true
+        type: boolean
+        default: false
+
+jobs:
+  deploy-staff-function:
+    if: ${{ inputs.confirm_deploy == true && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm install --prefix functions
+      - name: Configure Firebase credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
+      - name: Deploy staff account function
+        run: npx firebase-tools deploy --only functions:deleteStaffAccount --project singathamizhansilambamacademy1 --non-interactive
