@@ -1,6 +1,7 @@
 import { db, firebaseConfig } from "../../firebase-config.js";
 import { ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-functions.js";
 import {
   createUserWithEmailAndPassword, deleteUser, getAuth
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
@@ -83,10 +84,10 @@ export function init(ctx) {
     }
   });
 
-  loadStaffRealtime();
+  loadStaffRealtime(ctx);
 }
 
-function loadStaffRealtime() {
+function loadStaffRealtime(ctx) {
   onValue(ref(db, "staff"), snap => {
     const data = snap.val() || {};
     const staff = Object.entries(data).map(([uid, s]) => ({ uid, ...s }));
@@ -96,7 +97,7 @@ function loadStaffRealtime() {
       s.canLoadAttendance ? "Yes" : "No", s.canMarkAttendance ? "Yes" : "No",
       s.active ? "Yes" : "No",
       `<button class="secondary staff-edit-btn" data-uid="${esc(s.uid)}">Edit</button>
-       <button class="danger staff-del-btn" data-uid="${esc(s.uid)}">Delete</button>`
+       <button class="danger staff-del-btn" data-uid="${esc(s.uid)}" ${s.uid === ctx.state.user?.uid ? 'disabled title="You cannot delete your own account"' : ""}>Delete</button>`
     ]));
     const el = document.getElementById("staffTable");
     el.innerHTML = table(
@@ -106,9 +107,117 @@ function loadStaffRealtime() {
     el.querySelectorAll(".staff-del-btn").forEach(b => b.onclick = async () => {
       const target = staff.find(item => item.uid === b.dataset.uid);
       if (!target) return;
-      alert(`To delete this staff account and free its email, run this in the project folder:\n\nnpm run staff:delete -- ${target.email || target.username}`);
+      openDeleteStaff(target);
     });
   });
+}
+
+function openDeleteStaff(target) {
+  const email = String(target.email || target.username || "").trim();
+  if (!email) {
+    showToast("error", "Account email missing", "This staff profile does not have an email address to confirm.");
+    return;
+  }
+
+  const modal = document.createElement("div");
+  modal.className = "modalback staff-delete-backdrop";
+  modal.innerHTML = `
+    <section class="modal staff-delete-modal" role="dialog" aria-modal="true" aria-labelledby="staffDeleteTitle" aria-describedby="staffDeleteDescription">
+      <div class="staff-delete-topline">
+        <span class="staff-delete-kicker">STAFF ACCESS</span>
+        <button type="button" class="modalclose staff-delete-close" aria-label="Close dialog">✕</button>
+      </div>
+      <div class="staff-delete-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <h2 id="staffDeleteTitle">Delete this staff account?</h2>
+      <p id="staffDeleteDescription" class="staff-delete-description">This permanently removes the Firebase sign-in and staff profile. The person will lose access, and this email can be used for another account.</p>
+      <div class="staff-delete-identity">
+        <div class="staff-delete-avatar">${esc(String(target.name || email).trim().charAt(0).toUpperCase())}</div>
+        <div class="staff-delete-person"><strong>${esc(target.name || "Staff member")}</strong><span>${esc(email)}</span></div>
+        <span class="staff-delete-role">${esc(target.role || "Coach")}</span>
+      </div>
+      <label class="staff-delete-confirm-label" for="staffDeleteEmailCheck">Type the email address to confirm</label>
+      <input id="staffDeleteEmailCheck" class="staff-delete-confirm-input" type="text" autocomplete="off" spellcheck="false" placeholder="${esc(email)}">
+      <div id="staffDeleteStatus" class="staff-delete-status" role="status" aria-live="polite"></div>
+      <div class="staff-delete-actions">
+        <button type="button" class="secondary" id="cancelStaffDelete">Keep account</button>
+        <button type="button" class="staff-delete-submit" id="confirmStaffDelete" disabled>
+          <span class="staff-delete-submit-icon">⌫</span> Delete account
+        </button>
+      </div>
+    </section>`;
+  document.getElementById("modalRoot").appendChild(modal);
+
+  const input = modal.querySelector("#staffDeleteEmailCheck");
+  const confirmButton = modal.querySelector("#confirmStaffDelete");
+  const cancelButton = modal.querySelector("#cancelStaffDelete");
+  const status = modal.querySelector("#staffDeleteStatus");
+  let busy = false;
+  const close = () => {
+    if (busy) return;
+    window.removeEventListener("keydown", onKeyDown);
+    modal.remove();
+  };
+  const onKeyDown = event => {
+    if (event.key === "Escape") close();
+  };
+  input.addEventListener("input", () => {
+    confirmButton.disabled = input.value.trim().toLowerCase() !== email.toLowerCase() || busy;
+  });
+  modal.querySelector(".staff-delete-close").onclick = close;
+  cancelButton.onclick = close;
+  modal.addEventListener("click", event => {
+    if (event.target === modal) close();
+  });
+  window.addEventListener("keydown", onKeyDown);
+  input.focus();
+
+  confirmButton.onclick = async () => {
+    if (confirmButton.disabled || busy) return;
+    busy = true;
+    input.disabled = true;
+    cancelButton.disabled = true;
+    modal.querySelector(".staff-delete-close").disabled = true;
+    confirmButton.disabled = true;
+    confirmButton.innerHTML = '<span class="staff-delete-spinner"></span> Deleting account…';
+    status.className = "staff-delete-status";
+    status.textContent = "Removing sign-in and staff access securely.";
+    try {
+      const deleteAccount = httpsCallable(getFunctions(), "deleteStaffAccount");
+      await deleteAccount({ uid: target.uid });
+      busy = false;
+      window.removeEventListener("keydown", onKeyDown);
+      modal.remove();
+      showToast("success", "Staff account deleted", `${email} no longer has access.`);
+    } catch (err) {
+      busy = false;
+      input.disabled = false;
+      cancelButton.disabled = false;
+      modal.querySelector(".staff-delete-close").disabled = false;
+      confirmButton.innerHTML = '<span class="staff-delete-submit-icon">⌫</span> Delete account';
+      confirmButton.disabled = input.value.trim().toLowerCase() !== email.toLowerCase();
+      status.className = "staff-delete-status is-error";
+      status.textContent = err.message || "The account could not be deleted. Please try again.";
+    }
+  };
+}
+
+function showToast(kind, title, message) {
+  const toast = document.createElement("div");
+  toast.className = `app-toast app-toast-${kind}`;
+  toast.setAttribute("role", kind === "error" ? "alert" : "status");
+  toast.innerHTML = `
+    <span class="app-toast-mark" aria-hidden="true">${kind === "success" ? "✓" : "!"}</span>
+    <span class="app-toast-copy"><strong>${esc(title)}</strong><span>${esc(message)}</span></span>
+    <button type="button" aria-label="Dismiss notification">✕</button>`;
+  document.body.appendChild(toast);
+  const dismiss = () => {
+    toast.classList.add("is-leaving");
+    setTimeout(() => toast.remove(), 180);
+  };
+  toast.querySelector("button").onclick = dismiss;
+  setTimeout(dismiss, 5000);
 }
 
 async function openStaffEdit(uid) {
